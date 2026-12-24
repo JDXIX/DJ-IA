@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <style>
+      .title { font-family: "Segoe UI", Arial, sans-serif; font-size: 26px; font-weight: 700; fill: #1A1A1A; }
+      .subtitle { font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; fill: #4A4A4A; }
+      .layer-title { font-family: Consolas, monospace; font-size: 16px; font-weight: 700; fill: #1A1A1A; }
+      .layer-title-accent { font-family: Consolas, monospace; font-size: 16px; font-weight: 700; fill: #2B4C7E; }
+      .layer-sub { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; fill: #4A4A4A; }
+      .box-title { font-family: Consolas, monospace; font-size: 13px; font-weight: 700; fill: #1A1A1A; }
+      .box-title-accent { font-family: Consolas, monospace; font-size: 13px; font-weight: 700; fill: #2B4C7E; }
+      .body { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; fill: #4A4A4A; }
+      .mono { font-family: Consolas, monospace; font-size: 11.5px; fill: #1A1A1A; }
+      .rule-txt { font-family: "Segoe UI", Arial, sans-serif; font-size: 13px; font-weight: 700; fill: #2B4C7E; }
+      .legend-txt { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; fill: #4A4A4A; }
+      .invoke { stroke: #1A1A1A; stroke-width: 1.6; fill: none; }
+      .depend { stroke: #4A4A4A; stroke-width: 1.5; stroke-dasharray: 6,4; fill: none; }
+      .realize { stroke: #2B4C7E; stroke-width: 1.6; stroke-dasharray: 6,4; fill: none; }
+    </style>
+    <marker id="arrow-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1A1A1A"/>
+    </marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#4A4A4A" stroke-width="1.5"/>
+    </marker>
+    <marker id="triangle-empty" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 1 1 L 11 6 L 1 11 z" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.6"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1920" height="1080" fill="#FFFFFF"/>
+
+  <!-- Header -->
+  <line x1="60" y1="88" x2="1860" y2="88" stroke="#1A1A1A" stroke-width="1.5"/>
+  <text x="60" y="48" class="title">DJ IA — Arquitectura de Capas: Clean Architecture + DIP (UML 2.5)</text>
+  <text x="60" y="72" class="subtitle">Organización en 4 carpetas + Composition Root (main.py) · Todas las dependencias apuntan hacia el núcleo de Dominio</text>
+  <text x="1860" y="48" text-anchor="end" class="mono">v1.0 · Etapa 2: Diseño</text>
+  <text x="1860" y="72" text-anchor="end" class="subtitle">Python 3.11 · Costo $0</text>
+
+  <!-- Dependency Rule Banner -->
+  <rect x="60" y="108" width="1800" height="44" rx="4" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="1.4"/>
+  <text x="90" y="135" class="rule-txt">Regla de Dependencia (DIP):  interfaces/ ───▶ application/ ───▶ domain/  ◀- - -  infrastructure/   (domain/ tiene CERO imports de FastAPI, SQLite, yt-dlp, librosa ni sounddevice)</text>
+
+  <!-- Layer 1: interfaces/ -->
+  <g transform="translate(60, 180)">
+    <rect x="0" y="0" width="380" height="630" rx="5" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.7"/>
+    <rect x="0" y="0" width="380" height="58" rx="5" fill="#F3F4F6" stroke="#1A1A1A" stroke-width="1.7"/>
+    <rect x="0" y="48" width="380" height="10" fill="#F3F4F6"/>
+    <line x1="0" y1="58" x2="380" y2="58" stroke="#1A1A1A" stroke-width="1.2"/>
+    <text x="20" y="28" class="layer-title">1. interfaces/</text>
+    <text x="20" y="47" class="layer-sub">Entrada HTTP / WebSocket (solo traduce datos)</text>
+
+    <rect x="24" y="92" width="332" height="130" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="40" y="120" class="box-title">rest_controller.py</text>
+    <text x="40" y="144" class="body">Rutas FastAPI:</text>
+    <text x="40" y="164" class="mono">POST /session/start</text>
+    <text x="40" y="182" class="mono">POST /session/queue · /context</text>
+    <text x="40" y="200" class="mono">GET  /search · POST /finalize</text>
+
+    <rect x="24" y="250" width="332" height="122" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="40" y="278" class="box-title">ws_controller.py</text>
+    <text x="40" y="302" class="body">WebSocket en vivo (10–15 Hz):</text>
+    <text x="40" y="322" class="mono">/ws/session</text>
+    <text x="40" y="344" class="body">Estado decks, transición, offline</text>
+
+    <rect x="24" y="400" width="332" height="126" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="40" y="428" class="box-title">dtos.py</text>
+    <text x="40" y="452" class="body">Esquemas Pydantic v2:</text>
+    <text x="40" y="474" class="body">Validación de entrada/salida JSON</text>
+    <text x="40" y="494" class="body">y mapeo hacia Commands / Queries</text>
+
+    <rect x="24" y="556" width="332" height="50" rx="4" fill="#ECEFF3" stroke="#1A1A1A" stroke-width="1.2"/>
+    <text x="190" y="586" text-anchor="middle" class="mono">Solo invoca puertos IInputPort</text>
+  </g>
+
+  <!-- Layer 2: application/ -->
+  <g transform="translate(530, 180)">
+    <rect x="0" y="0" width="420" height="630" rx="5" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.8"/>
+    <rect x="0" y="0" width="420" height="58" rx="5" fill="#EEF2F7" stroke="#2B4C7E" stroke-width="1.8"/>
+    <rect x="0" y="48" width="420" height="10" fill="#EEF2F7"/>
+    <line x1="0" y1="58" x2="420" y2="58" stroke="#2B4C7E" stroke-width="1.2"/>
+    <text x="20" y="28" class="layer-title-accent">2. application/</text>
+    <text x="20" y="47" class="layer-sub">Casos de uso, Commands/Queries y Puertos (ABC)</text>
+
+    <!-- ports.py: IInputPort -->
+    <rect x="24" y="92" width="372" height="148" rx="4" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="1.6"/>
+    <text x="40" y="116" class="mono">«interface» ports.py</text>
+    <text x="40" y="138" class="box-title-accent">IInputPort</text>
+    <text x="40" y="162" class="mono">+ StartSessionUseCasePort</text>
+    <text x="40" y="182" class="mono">+ ManageQueueUseCasePort</text>
+    <text x="40" y="202" class="mono">+ ChangeContextUseCasePort</text>
+    <text x="40" y="222" class="mono">+ SearchTracksQueryPort</text>
+
+    <!-- use_cases.py -->
+    <rect x="24" y="274" width="372" height="142" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="40" y="302" class="box-title">use_cases.py</text>
+    <text x="40" y="326" class="body">• Orquesta flujo P0 (inicio, búsqueda,</text>
+    <text x="40" y="346" class="body">  preparación anticipada, cambio ambiente)</text>
+    <text x="40" y="366" class="body">• Maneja cancelación limpia de Deck B</text>
+    <text x="40" y="386" class="body">• Registra decisiones en decision_logs</text>
+    <text x="40" y="406" class="body">• Cierra sesión con fade-out + limpieza</text>
+
+    <!-- ports.py: IOutputPort -->
+    <rect x="24" y="450" width="372" height="156" rx="4" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="1.6"/>
+    <text x="40" y="474" class="mono">«interface» ports.py</text>
+    <text x="40" y="496" class="box-title-accent">IOutputPort</text>
+    <text x="40" y="518" class="mono">+ ISessionRepository</text>
+    <text x="40" y="538" class="mono">+ ITrackSourcePort (YouTube / Local)</text>
+    <text x="40" y="558" class="mono">+ IAudioAnalyzerPort</text>
+    <text x="40" y="578" class="mono">+ IAudioEnginePort  + ICachePort</text>
+  </g>
+
+  <!-- Internal realizations & dependencies inside application/ -->
+  <!-- use_cases realizes IInputPort -->
+  <line x1="210" y1="454" x2="210" y2="423" transform="translate(530, 0)" class="realize" marker-end="url(#triangle-empty)"/>
+  <text x="752" y="443" class="mono">realiza</text>
+  <!-- use_cases depends on IOutputPort -->
+  <line x1="210" y1="596" x2="210" y2="627" transform="translate(530, 0)" class="depend" marker-end="url(#arrow-open)"/>
+  <text x="752" y="617" class="mono">depende</text>
+
+  <!-- Layer 3: domain/ (Pure Core) -->
+  <g transform="translate(1040, 180)">
+    <rect x="0" y="0" width="360" height="630" rx="5" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="2.4"/>
+    <rect x="0" y="0" width="360" height="58" rx="5" fill="#EEF2F7" stroke="#2B4C7E" stroke-width="2.4"/>
+    <rect x="0" y="48" width="360" height="10" fill="#EEF2F7"/>
+    <line x1="0" y1="58" x2="360" y2="58" stroke="#2B4C7E" stroke-width="1.4"/>
+    <text x="20" y="28" class="layer-title-accent">3. domain/  (Núcleo puro)</text>
+    <text x="20" y="47" class="layer-sub">Cero dependencias de frameworks ni I/O</text>
+
+    <rect x="24" y="92" width="312" height="148" rx="4" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.6"/>
+    <text x="40" y="120" class="box-title-accent">entities.py</text>
+    <text x="40" y="144" class="mono">«Aggregate Root» Session</text>
+    <text x="40" y="164" class="mono">«Aggregate Root» Track</text>
+    <text x="40" y="186" class="body">QueueItem · TransitionPlan</text>
+    <text x="40" y="206" class="body">SessionEvent · AudioCacheEntry</text>
+    <text x="40" y="226" class="body">Invariantes RN-01..RN-16</text>
+
+    <rect x="24" y="274" width="312" height="142" rx="4" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.6"/>
+    <text x="40" y="302" class="box-title-accent">value_objects.py</text>
+    <text x="40" y="326" class="mono">@dataclass(frozen=True) + Enum</text>
+    <text x="40" y="348" class="body">MusicalContext · AcousticProfile</text>
+    <text x="40" y="368" class="body">SemanticProfile · LoudnessProfile</text>
+    <text x="40" y="388" class="body">TransitionPoint · IntensityLevel</text>
+    <text x="40" y="406" class="body">TransitionStrategy · ChangePace</text>
+
+    <rect x="24" y="450" width="312" height="156" rx="4" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.6"/>
+    <text x="40" y="478" class="box-title-accent">services.py</text>
+    <text x="40" y="502" class="mono">TrackScoringService</text>
+    <text x="40" y="522" class="body">Scoring híbrido 3 capas, variedad,</text>
+    <text x="40" y="542" class="body">sets por artista permitidos (RN-16)</text>
+    <text x="40" y="566" class="mono">TransitionPlannerService</text>
+    <text x="40" y="586" class="body">Beatmatch vs. fallback seguro</text>
+  </g>
+
+  <!-- Layer 4: infrastructure/ -->
+  <g transform="translate(1490, 180)">
+    <rect x="0" y="0" width="370" height="630" rx="5" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.7"/>
+    <rect x="0" y="0" width="370" height="58" rx="5" fill="#F3F4F6" stroke="#1A1A1A" stroke-width="1.7"/>
+    <rect x="0" y="48" width="370" height="10" fill="#F3F4F6"/>
+    <line x1="0" y1="58" x2="370" y2="58" stroke="#1A1A1A" stroke-width="1.2"/>
+    <text x="20" y="28" class="layer-title">4. infrastructure/</text>
+    <text x="20" y="47" class="layer-sub">Adaptadores externos, audio y SQLite (DIP)</text>
+
+    <rect x="24" y="92" width="322" height="74" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="38" y="118" class="box-title">sqlite_repository.py</text>
+    <text x="38" y="140" class="body">SQLite data/dj_ia.db · transacciones ACID</text>
+
+    <rect x="24" y="182" width="322" height="74" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="38" y="208" class="box-title">youtube_adapter.py</text>
+    <text x="38" y="230" class="body">yt-dlp + ffmpeg · búsqueda y descarga</text>
+
+    <rect x="24" y="272" width="322" height="74" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="38" y="298" class="box-title">local_library_adapter.py</text>
+    <text x="38" y="320" class="body">Lectura respaldo MP3 / WAV / FLAC</text>
+
+    <rect x="24" y="362" width="322" height="74" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="38" y="388" class="box-title">audio_analyzer_adapter.py</text>
+    <text x="38" y="410" class="body">librosa, scipy, pyloudnorm (BPM/LUFS)</text>
+
+    <rect x="24" y="452" width="322" height="74" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="38" y="478" class="box-title">audio_engine_adapter.py</text>
+    <text x="38" y="500" class="body">Deck A/B · sounddevice · time-stretch</text>
+
+    <rect x="24" y="542" width="322" height="64" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="38" y="568" class="box-title">cache_manager_adapter.py</text>
+    <text x="38" y="590" class="body">Límite disco LRU y limpieza al cerrar</text>
+  </g>
+
+  <!-- Cross-layer arrows -->
+  <!-- interfaces/ -> IInputPort -->
+  <line x1="416" y1="344" x2="551" y2="344" class="invoke" marker-end="url(#arrow-solid)"/>
+  <text x="485" y="334" text-anchor="middle" class="mono">usa</text>
+
+  <!-- use_cases -> domain/ -->
+  <line x1="926" y1="525" x2="1061" y2="525" class="invoke" marker-end="url(#arrow-solid)"/>
+  <text x="995" y="515" text-anchor="middle" class="mono">usa</text>
+
+  <!-- infrastructure/ realizes IOutputPort (routed cleanly below domain/ to avoid clutter) -->
+  <path d="M 1490 710 L 1448 710 L 1448 842 L 740 842 L 740 789" class="realize" marker-end="url(#triangle-empty)"/>
+  <text x="1115" y="834" text-anchor="middle" class="mono">realiza puertos IOutputPort (Inversión de Dependencias — DIP)</text>
+
+  <!-- Composition Root: main.py -->
+  <g transform="translate(60, 876)">
+    <rect x="0" y="0" width="1800" height="80" rx="5" fill="#ECEFF3" stroke="#1A1A1A" stroke-width="1.8"/>
+    <text x="24" y="34" class="layer-title">main.py — Composition Root</text>
+    <text x="24" y="58" class="body">Instancia e inyecta los adaptadores de infrastructure/ en use_cases.py (application/), monta REST + WebSocket (interfaces/), sirve frontend/ y arranca el hilo de audio en tiempo real.</text>
+    <!-- Wiring ticks upward -->
+    <line x1="190" y1="0" x2="190" y2="-63" class="depend" marker-end="url(#arrow-open)"/>
+    <line x1="1620" y1="0" x2="1620" y2="-63" class="depend" marker-end="url(#arrow-open)"/>
+  </g>
+
+  <!-- Legend Footer -->
+  <line x1="60" y1="986" x2="1860" y2="986" stroke="#1A1A1A" stroke-width="1.2"/>
+  <text x="60" y="1018" class="layer-title" style="font-size:14px;">Leyenda UML 2.5:</text>
+
+  <line x1="230" y1="1012" x2="295" y2="1012" class="invoke" marker-end="url(#arrow-solid)"/>
+  <text x="308" y="1018" class="legend-txt">Invocación / Uso</text>
+
+  <line x1="460" y1="1012" x2="525" y2="1012" class="depend" marker-end="url(#arrow-open)"/>
+  <text x="538" y="1018" class="legend-txt">Dependencia</text>
+
+  <line x1="670" y1="1012" x2="735" y2="1012" class="realize" marker-end="url(#triangle-empty)"/>
+  <text x="748" y="1018" class="legend-txt">Realización (implementa interfaz)</text>
+
+  <rect x="1000" y="1004" width="22" height="16" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="1.8"/>
+  <text x="1032" y="1018" class="legend-txt">Núcleo de Dominio y Puertos (sin frameworks)</text>
+
+  <text x="1860" y="1018" text-anchor="end" class="mono">3840×2160 · PNG 4K</text>
+  <text x="60" y="1048" class="subtitle">Regla inviolable: los imports de FastAPI, Pydantic, SQLite, yt-dlp, librosa, scipy, pyloudnorm y sounddevice viven únicamente fuera de domain/.</text>
+</svg>

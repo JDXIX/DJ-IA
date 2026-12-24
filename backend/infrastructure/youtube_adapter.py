@@ -1,0 +1,161 @@
+"""Capa Infrastructure: Adaptador YouTube (yt-dlp + ffmpeg) — fuente principal P0 (RF-016)."""
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+from uuid import uuid4
+
+import yt_dlp
+
+from backend.application.ports import IMediaSourcePort
+from backend.domain.entities import Track
+from backend.domain.value_objects import AvailabilityStatus, TrackSourceType
+from .ffmpeg_locator import find_ffmpeg_binary
+
+
+class YouTubeAdapter(IMediaSourcePort):
+    def __init__(self, ffmpeg_path: str | None = None) -> None:
+        self._ffmpeg = ffmpeg_path or find_ffmpeg_binary("ffmpeg")
+
+    def search(self, query: str, max_results: int = 8) -> list[Track]:
+        opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "extract_flat": True,
+            "skip_download": True,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"ytsearch{max_results}:{query}", download=False)
+            entries = info.get("entries", []) if info else []
+
+        tracks: list[Track] = []
+        for entry in entries:
+            if not entry:
+                continue
+            vid = entry.get("id")
+            title = (entry.get("title") or "Sin título").strip()
+            artist = (entry.get("channel") or entry.get("uploader") or "YouTube").strip()
+            dur = int(entry.get("duration") or 0)
+            is_live = bool(entry.get("is_live") or entry.get("live_status") == "is_live")
+            thumb = ""
+            thumbs = entry.get("thumbnails") or []
+            if thumbs and isinstance(thumbs, list):
+                thumb = thumbs[-1].get("url", "")
+            elif entry.get("thumbnail"):
+                thumb = str(entry["thumbnail"])
+
+            if not vid:
+                availability = AvailabilityStatus.UNAVAILABLE
+            elif is_live:
+                availability = AvailabilityStatus.PLAYABLE_ONLY
+            else:
+                availability = AvailabilityStatus.MIXABLE
+
+            tracks.append(
+                Track(
+                    track_id=uuid4(),
+                    source_type=TrackSourceType.YOUTUBE,
+                    external_id=str(vid),
+                    title=title,
+                    artist=artist,
+                    duration_seconds=dur,
+                    thumbnail_url=thumb,
+                    availability=availability,
+                )
+            )
+        return tracks
+
+    def fetch_audio_file(self, track: Track, target_dir: str) -> str:
+        os.makedirs(target_dir, exist_ok=True)
+        url = f"https://www.youtube.com/watch?v={track.external_id}"
+        raw_base = os.path.join(target_dir, f"yt_{track.external_id}_raw")
+        final_wav = os.path.join(target_dir, f"yt_{track.external_id}_44k.wav")
+        if os.path.isfile(final_wav):
+            return final_wav
+
+        # Intento estándar + reintento multi-cliente oficial de yt-dlp para evitar HTTP 403
+        client_profiles: list[list[str] | None] = [
+            None,
+            ["android", "tv"],
+            ["ios", "mweb"],
+        ]
+        last_err: Exception | None = None
+        drm_blocked = False
+        for clients in client_profiles:
+            dl_opts: dict[str, object] = {
+                "quiet": True,
+                "no_warnings": True,
+                "format": "bestaudio/best",
+                "outtmpl": f"{raw_base}.%(ext)s",
+                "ffmpeg_location": str(pathlib.Path(self._ffmpeg).parent),
+                "retries": 2,
+                "fragment_retries": 2,
+                "postprocessors": [
+                    {
+                        "key": "FFmpegExtractAudio",
+                        "preferredcodec": "wav",
+                        "preferredquality": "0",
+                    }
+                ],
+            }
+            if clients is not None:
+                dl_opts["extractor_args"] = {"youtube": {"player_client": clients}}
+            try:
+                with yt_dlp.YoutubeDL(dl_opts) as ydl:
+                    ydl.download([url])
+                if os.path.isfile(f"{raw_base}.wav"):
+                    last_err = None
+                    break
+            except Exception as exc:
+                last_err = exc
+                if "drm" in str(exc).lower():
+                    drm_blocked = True
+                for leftover in os.listdir(target_dir):
+                    if leftover.startswith(f"yt_{track.external_id}_raw"):
+                        try:
+                            os.remove(os.path.join(target_dir, leftover))
+                        except OSError:
+                            pass
+
+        raw_wav = f"{raw_base}.wav"
+        if last_err is not None or not os.path.isfile(raw_wav):
+            if drm_blocked:
+                raise RuntimeError(
+                    f"«{track.title}» está protegido con DRM en YouTube y no puede procesarse para mezcla (RN-12). "
+                    "Elige otra versión del tema o pulsa «Sorpréndeme, DJ IA»."
+                )
+            raise RuntimeError(
+                f"YouTube no permitió obtener el audio de «{track.title}». "
+                "Elige otra versión o pulsa «Sorpréndeme, DJ IA»."
+            )
+
+        try:
+            subprocess.run(
+                [
+                    self._ffmpeg,
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    raw_wav,
+                    "-ar",
+                    "44100",
+                    "-ac",
+                    "2",
+                    "-c:a",
+                    "pcm_s16le",
+                    final_wav,
+                ],
+                check=True,
+                timeout=120,
+            )
+        finally:
+            if os.path.isfile(raw_wav):
+                try:
+                    os.remove(raw_wav)
+                except OSError:
+                    pass
+
+        return final_wav

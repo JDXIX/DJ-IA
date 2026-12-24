@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <style>
+      .title { font-family: "Segoe UI", Arial, sans-serif; font-size: 26px; font-weight: 700; fill: #1A1A1A; }
+      .subtitle { font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; font-weight: 400; fill: #4A4A4A; }
+      .pkg-title { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; font-weight: 700; fill: #1A1A1A; }
+      .pkg-accent { font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; font-weight: 700; fill: #2B4C7E; }
+      .comp-title { font-family: "Segoe UI", Arial, sans-serif; font-size: 14.5px; font-weight: 700; fill: #1A1A1A; }
+      .comp-title-accent { font-family: "Segoe UI", Arial, sans-serif; font-size: 14.5px; font-weight: 700; fill: #2B4C7E; }
+      .body { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; fill: #4A4A4A; }
+      .mono { font-family: Consolas, monospace; font-size: 11.5px; fill: #1A1A1A; }
+      .proto { font-family: Consolas, monospace; font-size: 11px; font-weight: 700; fill: #2B4C7E; }
+      .proto-dark { font-family: Consolas, monospace; font-size: 11px; font-weight: 700; fill: #1A1A1A; }
+      .legend-txt { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; fill: #4A4A4A; }
+      .wire { stroke: #1A1A1A; stroke-width: 1.5; fill: none; }
+      .wire-accent { stroke: #2B4C7E; stroke-width: 1.6; fill: none; }
+      .wire-dash { stroke: #4A4A4A; stroke-width: 1.4; stroke-dasharray: 6,4; fill: none; }
+      .casing { stroke: #FFFFFF; stroke-width: 6; fill: none; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1A1A1A"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2B4C7E"/>
+    </marker>
+    <marker id="open-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#4A4A4A" stroke-width="1.5"/>
+    </marker>
+    <!-- Official UML 2.5 Component Icon (no redundant stereotype text) -->
+    <g id="uml-comp-icon">
+      <rect x="0" y="0" width="20" height="22" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.3"/>
+      <rect x="-5" y="4" width="10" height="5" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.3"/>
+      <rect x="-5" y="13" width="10" height="5" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.3"/>
+    </g>
+    <g id="uml-comp-icon-accent">
+      <rect x="0" y="0" width="20" height="22" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.3"/>
+      <rect x="-5" y="4" width="10" height="5" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.3"/>
+      <rect x="-5" y="13" width="10" height="5" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.3"/>
+    </g>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0" y="0" width="1920" height="1080" fill="#FFFFFF"/>
+
+  <!-- Header -->
+  <line x1="60" y1="88" x2="1860" y2="88" stroke="#1A1A1A" stroke-width="1.5"/>
+  <text x="60" y="48" class="title">DJ IA — Diagrama de Componentes (UML 2.5)</text>
+  <text x="60" y="72" class="subtitle">Arquitectura Monolito Modular Local ($0) · Módulos internos, persistencia SQLite, caché temporal y salida de audio Windows</text>
+  <text x="1860" y="48" text-anchor="end" class="mono">v1.0 · Etapa 2: Diseño</text>
+  <text x="1860" y="72" text-anchor="end" class="subtitle">Trazabilidad: requisitos.md v1.2 (P0)</text>
+
+  <!-- Column 1: Client UI Web (Left) -->
+  <g transform="translate(60, 220)">
+    <rect x="0" y="0" width="320" height="260" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.8"/>
+    <rect x="0" y="0" width="320" height="44" rx="4" fill="#F3F4F6" stroke="#1A1A1A" stroke-width="1.8"/>
+    <rect x="0" y="34" width="320" height="10" fill="#F3F4F6"/>
+    <line x1="0" y1="44" x2="320" y2="44" stroke="#1A1A1A" stroke-width="1.2"/>
+    <use href="#uml-comp-icon" x="286" y="11"/>
+    <text x="16" y="28" class="comp-title">UI Web Responsiva</text>
+    <text x="16" y="70" class="mono">React + TypeScript + Vite</text>
+    <text x="16" y="96" class="body">• Configuración de evento / ambiente</text>
+    <text x="16" y="118" class="body">• Sesión en vivo, cola y búsqueda</text>
+    <text x="16" y="140" class="body">• Alertas de confirmación (RN-05)</text>
+    <text x="16" y="162" class="body">• Control volumen maestro / mute</text>
+    <text x="16" y="184" class="body">• Aviso beforeunload (RF-062)</text>
+    <rect x="16" y="206" width="288" height="36" rx="3" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="1"/>
+    <text x="160" y="229" text-anchor="middle" class="proto">Puerto cliente · Navegador Desktop</text>
+  </g>
+
+  <!-- Actor box: Organizador -->
+  <g transform="translate(60, 560)">
+    <rect x="0" y="0" width="320" height="110" rx="4" fill="#ECEFF3" stroke="#1A1A1A" stroke-width="1.4"/>
+    <circle cx="48" cy="36" r="11" fill="none" stroke="#1A1A1A" stroke-width="1.6"/>
+    <line x1="48" y1="47" x2="48" y2="75" stroke="#1A1A1A" stroke-width="1.6"/>
+    <line x1="33" y1="57" x2="63" y2="57" stroke="#1A1A1A" stroke-width="1.6"/>
+    <line x1="48" y1="75" x2="36" y2="95" stroke="#1A1A1A" stroke-width="1.6"/>
+    <line x1="48" y1="75" x2="60" y2="95" stroke="#1A1A1A" stroke-width="1.6"/>
+    <text x="86" y="42" class="comp-title">Organizador (Usuario)</text>
+    <text x="86" y="64" class="body">Control visual en vivo y</text>
+    <text x="86" y="82" class="body">validación auditiva de mezclas</text>
+  </g>
+  <line x1="220" y1="560" x2="220" y2="483" class="wire" marker-end="url(#arrow)"/>
+  <text x="230" y="528" class="mono">Interacción UI</text>
+
+  <!-- Main System Container: Backend Monolito Modular Local -->
+  <rect x="520" y="130" width="840" height="720" rx="6" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2"/>
+  <rect x="520" y="130" width="840" height="44" rx="6" fill="#ECEFF3" stroke="#1A1A1A" stroke-width="2"/>
+  <rect x="520" y="164" width="840" height="10" fill="#ECEFF3"/>
+  <line x1="520" y1="174" x2="1360" y2="174" stroke="#1A1A1A" stroke-width="1.2"/>
+  <text x="542" y="158" class="pkg-title">DJ IA Backend Local — Monolito Modular (Python 3.11 + FastAPI)</text>
+  <text x="1340" y="158" text-anchor="end" class="mono">127.0.0.1:8000 · $0</text>
+
+  <!-- Component 1: Sesión y Control en Vivo -->
+  <g transform="translate(556, 206)">
+    <rect x="0" y="0" width="364" height="175" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.6"/>
+    <rect x="0" y="0" width="364" height="38" rx="4" fill="#F3F4F6" stroke="#1A1A1A" stroke-width="1.6"/>
+    <rect x="0" y="28" width="364" height="10" fill="#F3F4F6"/>
+    <line x1="0" y1="38" x2="364" y2="38" stroke="#1A1A1A" stroke-width="1.1"/>
+    <use href="#uml-comp-icon" x="331" y="8"/>
+    <text x="14" y="24" class="comp-title">Sesión y Control en Vivo</text>
+    <text x="14" y="64" class="mono">session/</text>
+    <text x="14" y="86" class="body">• Ciclo de vida de Session y contexto</text>
+    <text x="14" y="106" class="body">• Cola priorizada (usuario vs. IA)</text>
+    <text x="14" y="126" class="body">• Recuperación de estado tras recarga</text>
+    <text x="14" y="146" class="body">• Eventos WS 10–15 Hz y modo offline</text>
+  </g>
+
+  <!-- Component 2: Descubrimiento y Fuentes -->
+  <g transform="translate(960, 206)">
+    <rect x="0" y="0" width="364" height="175" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.6"/>
+    <rect x="0" y="0" width="364" height="38" rx="4" fill="#F3F4F6" stroke="#1A1A1A" stroke-width="1.6"/>
+    <rect x="0" y="28" width="364" height="10" fill="#F3F4F6"/>
+    <line x1="0" y1="38" x2="364" y2="38" stroke="#1A1A1A" stroke-width="1.1"/>
+    <use href="#uml-comp-icon" x="331" y="8"/>
+    <text x="14" y="24" class="comp-title">Descubrimiento y Fuentes</text>
+    <text x="14" y="64" class="mono">discovery/</text>
+    <text x="14" y="86" class="body">• Adaptador YouTube (yt-dlp + ffmpeg)</text>
+    <text x="14" y="106" class="body">• Adaptador Biblioteca Local (respaldo)</text>
+    <text x="14" y="126" class="body">• Estado de disponibilidad (RF-017)</text>
+    <text x="14" y="146" class="body">• Filtro auto &lt;45 s y &gt;10 min (RN-15)</text>
+  </g>
+
+  <!-- Component 3: Inteligencia Musical (Core Accent) -->
+  <g transform="translate(556, 434)">
+    <rect x="0" y="0" width="364" height="190" rx="4" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="2"/>
+    <rect x="0" y="0" width="364" height="38" rx="4" fill="#EEF2F7" stroke="#2B4C7E" stroke-width="2"/>
+    <rect x="0" y="28" width="364" height="10" fill="#EEF2F7"/>
+    <line x1="0" y1="38" x2="364" y2="38" stroke="#2B4C7E" stroke-width="1.2"/>
+    <use href="#uml-comp-icon-accent" x="331" y="8"/>
+    <text x="14" y="24" class="comp-title-accent">Inteligencia Musical</text>
+    <text x="14" y="64" class="mono">intelligence/</text>
+    <text x="14" y="86" class="body">• Capa 1: librosa, scipy, pyloudnorm</text>
+    <text x="14" y="106" class="body">• Capa 2: metadatos + taxonomía ES/EC</text>
+    <text x="14" y="126" class="body">• Capa 3: memoria y sets por artista</text>
+    <text x="14" y="146" class="body">• TransitionPlanner (beatmatch / fallback)</text>
+    <text x="14" y="166" class="body">• Registro explicable en decision_logs</text>
+  </g>
+
+  <!-- Component 4: Motor de Audio Doble Deck (Core Accent) -->
+  <g transform="translate(960, 434)">
+    <rect x="0" y="0" width="364" height="190" rx="4" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="2"/>
+    <rect x="0" y="0" width="364" height="38" rx="4" fill="#EEF2F7" stroke="#2B4C7E" stroke-width="2"/>
+    <rect x="0" y="28" width="364" height="10" fill="#EEF2F7"/>
+    <line x1="0" y1="38" x2="364" y2="38" stroke="#2B4C7E" stroke-width="1.2"/>
+    <use href="#uml-comp-icon-accent" x="331" y="8"/>
+    <text x="14" y="24" class="comp-title-accent">Motor de Audio Doble Deck</text>
+    <text x="14" y="64" class="mono">audio_engine/</text>
+    <text x="14" y="86" class="body">• Deck A + Deck B (PCM float32 44.1 kHz)</text>
+    <text x="14" y="106" class="body">• Time-stretch sin alterar tono (RF-036)</text>
+    <text x="14" y="126" class="body">• Normalización EBU R128 (-14 LUFS)</text>
+    <text x="14" y="146" class="body">• Mixer maestro, mute y fade-out corto</text>
+    <text x="14" y="166" class="body">• Salida continua vía sounddevice</text>
+  </g>
+
+  <!-- Component 5: Gestión de Caché Local -->
+  <g transform="translate(758, 678)">
+    <rect x="0" y="0" width="364" height="136" rx="4" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.6"/>
+    <rect x="0" y="0" width="364" height="38" rx="4" fill="#F3F4F6" stroke="#1A1A1A" stroke-width="1.6"/>
+    <rect x="0" y="28" width="364" height="10" fill="#F3F4F6"/>
+    <line x1="0" y1="38" x2="364" y2="38" stroke="#1A1A1A" stroke-width="1.1"/>
+    <use href="#uml-comp-icon" x="331" y="8"/>
+    <text x="14" y="24" class="comp-title">Gestión de Caché Temporal</text>
+    <text x="14" y="64" class="mono">cache/</text>
+    <text x="14" y="86" class="body">• Política LRU con límite de espacio</text>
+    <text x="14" y="106" class="body">• Pinning de pista activa y siguiente</text>
+    <text x="14" y="124" class="body">• Limpieza automática al finalizar</text>
+  </g>
+
+  <!-- Internal Connections inside Backend -->
+  <!-- Session -> Discovery -->
+  <line x1="920" y1="292" x2="957" y2="292" class="wire" marker-end="url(#arrow)"/>
+  <!-- Session -> Intelligence -->
+  <line x1="738" y1="381" x2="738" y2="431" class="wire-accent" marker-end="url(#arrow-accent)"/>
+  <!-- Intelligence -> Audio Engine -->
+  <line x1="920" y1="528" x2="957" y2="528" class="wire-accent" marker-end="url(#arrow-accent)"/>
+  <!-- Discovery -> Audio Engine (audio PCM path) -->
+  <line x1="1142" y1="381" x2="1142" y2="431" class="wire" marker-end="url(#arrow)"/>
+  <text x="1152" y="412" class="mono">PCM</text>
+  <!-- Junction dot on Session->Audio Engine bypass via Intelligence -->
+  <circle cx="738" cy="406" r="3.5" fill="#2B4C7E"/>
+  <path d="M 738 406 L 1030 406 L 1030 431" class="wire-accent" marker-end="url(#arrow-accent)"/>
+  <!-- Audio Engine -> Cache -->
+  <path d="M 1142 624 L 1142 652 L 1010 652 L 1010 675" class="wire" marker-end="url(#arrow)"/>
+  <!-- Intelligence -> Cache -->
+  <path d="M 738 624 L 738 652 L 870 652 L 870 675" class="wire" marker-end="url(#arrow)"/>
+  <!-- Discovery -> Cache (right outer lane inside container) -->
+  <path d="M 1324 328 L 1344 328 L 1344 746 L 1125 746" class="casing"/>
+  <path d="M 1324 328 L 1344 328 L 1344 746 L 1125 746" class="wire" marker-end="url(#arrow)"/>
+  <circle cx="1344" cy="328" r="3" fill="#1A1A1A"/>
+
+  <!-- Ball-and-Socket Connectors (UI Web <-> Backend) -->
+  <!-- REST/JSON -->
+  <line x1="380" y1="292" x2="442" y2="292" class="wire"/>
+  <!-- Socket (required by UI) -->
+  <path d="M 454 281 A 11 11 0 0 1 454 303" fill="none" stroke="#1A1A1A" stroke-width="1.8"/>
+  <!-- Ball (provided by Backend) -->
+  <circle cx="454" cy="292" r="5.5" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.8"/>
+  <line x1="460" y1="292" x2="553" y2="292" class="wire" marker-end="url(#arrow)"/>
+  <text x="454" y="271" text-anchor="middle" class="proto-dark">REST / JSON</text>
+
+  <!-- WebSocket (live telemetry) -->
+  <line x1="556" y1="342" x2="460" y2="342" class="wire-accent"/>
+  <!-- Ball (provided by Backend) -->
+  <circle cx="454" cy="342" r="5.5" fill="#FFFFFF" stroke="#2B4C7E" stroke-width="1.8"/>
+  <!-- Socket (required by UI) -->
+  <path d="M 454 331 A 11 11 0 0 0 454 353" fill="none" stroke="#2B4C7E" stroke-width="1.8"/>
+  <line x1="442" y1="342" x2="383" y2="342" class="wire-accent" marker-end="url(#arrow-accent)"/>
+  <text x="454" y="370" text-anchor="middle" class="proto">WebSocket (10–15 Hz)</text>
+
+  <!-- Column 3: External Systems & Local Persistence (Right) -->
+  <!-- External: YouTube -->
+  <g transform="translate(1500, 178)">
+    <rect x="0" y="0" width="360" height="122" rx="4" fill="#ECEFF3" stroke="#1A1A1A" stroke-width="1.6"/>
+    <use href="#uml-comp-icon" x="326" y="12"/>
+    <text x="16" y="30" class="comp-title">YouTube (Externo)</text>
+    <text x="16" y="56" class="body">Fuente principal de búsqueda y audio</text>
+    <text x="16" y="76" class="mono">yt-dlp + ffmpeg (sin API de pago)</text>
+    <text x="16" y="98" class="body">Remixes, regional, cánticos en vivo</text>
+  </g>
+  <line x1="1324" y1="242" x2="1497" y2="242" class="wire" marker-end="url(#arrow)"/>
+  <text x="1410" y="232" text-anchor="middle" class="proto-dark">HTTPS</text>
+
+  <!-- External: Biblioteca Local -->
+  <g transform="translate(1500, 328)">
+    <rect x="0" y="0" width="360" height="106" rx="4" fill="#ECEFF3" stroke="#1A1A1A" stroke-width="1.6"/>
+    <use href="#uml-comp-icon" x="326" y="12"/>
+    <text x="16" y="30" class="comp-title">Biblioteca Local (Respaldo)</text>
+    <text x="16" y="56" class="body">Carpeta opcional de archivos propios</text>
+    <text x="16" y="78" class="mono">MP3 / WAV / FLAC / M4A</text>
+  </g>
+  <line x1="1324" y1="286" x2="1418" y2="286" class="wire"/>
+  <line x1="1418" y1="286" x2="1418" y2="380" class="wire"/>
+  <line x1="1418" y1="380" x2="1497" y2="380" class="wire" marker-end="url(#arrow)"/>
+  <text x="1457" y="370" text-anchor="middle" class="proto-dark">FS Read</text>
+
+  <!-- External: Audio Output Device -->
+  <g transform="translate(1500, 476)">
+    <rect x="0" y="0" width="360" height="114" rx="4" fill="#ECEFF3" stroke="#2B4C7E" stroke-width="1.8"/>
+    <use href="#uml-comp-icon-accent" x="326" y="12"/>
+    <text x="16" y="30" class="comp-title-accent">Salida Principal de Audio</text>
+    <text x="16" y="56" class="body">Parlantes de la fiesta (canal único)</text>
+    <text x="16" y="78" class="mono">Windows WASAPI / PortAudio</text>
+    <text x="16" y="98" class="body">Sin pre-escucha audífonos en P0</text>
+  </g>
+  <line x1="1324" y1="532" x2="1497" y2="532" class="wire-accent" marker-end="url(#arrow-accent)"/>
+  <text x="1410" y="522" text-anchor="middle" class="proto">PCM 44.1 kHz</text>
+
+  <!-- Database Cylinder: SQLite Local -->
+  <g transform="translate(1530, 628)">
+    <path d="M 0 18 L 0 112 A 150 18 0 0 0 300 112 L 300 18" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.7"/>
+    <ellipse cx="150" cy="18" rx="150" ry="18" fill="#F3F4F6" stroke="#1A1A1A" stroke-width="1.7"/>
+    <text x="150" y="58" text-anchor="middle" class="comp-title">SQLite Local</text>
+    <text x="150" y="79" text-anchor="middle" class="mono">data/dj_ia.db (ACID)</text>
+    <text x="150" y="102" text-anchor="middle" class="body">sessions · tracks · profiles</text>
+    <text x="150" y="118" text-anchor="middle" class="body">queue · events · decision_logs</text>
+  </g>
+  <!-- DB link from backend bottom edge to SQLite -->
+  <line x1="1260" y1="850" x2="1260" y2="880" class="wire"/>
+  <line x1="1260" y1="880" x2="1680" y2="880" class="wire"/>
+  <line x1="1680" y1="880" x2="1680" y2="760" class="wire" marker-end="url(#arrow)"/>
+  <text x="1390" y="871" text-anchor="middle" class="proto-dark">SQL / Transacciones ACID</text>
+
+  <!-- Disk Cylinder / Store: Cache Folder -->
+  <g transform="translate(1530, 818)">
+    <path d="M 0 16 L 0 94 A 150 16 0 0 0 300 94 L 300 16" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.7"/>
+    <ellipse cx="150" cy="16" rx="150" ry="16" fill="#F3F4F6" stroke="#1A1A1A" stroke-width="1.7"/>
+    <text x="150" y="52" text-anchor="middle" class="comp-title">Caché Temporal Disco</text>
+    <text x="150" y="73" text-anchor="middle" class="mono">data/cache/ (LRU)</text>
+    <text x="150" y="93" text-anchor="middle" class="body">Límite configurable · auto-limpieza</text>
+  </g>
+  <line x1="1122" y1="786" x2="1450" y2="786" class="wire"/>
+  <line x1="1450" y1="786" x2="1450" y2="862" class="wire"/>
+  <line x1="1450" y1="862" x2="1527" y2="862" class="wire" marker-end="url(#arrow)"/>
+  <rect x="1216" y="763" width="180" height="17" fill="#FFFFFF"/>
+  <text x="1306" y="776" text-anchor="middle" class="proto-dark">Lectura / Escritura Audio</text>
+
+  <!-- Note box bottom left: key architectural invariant (clean, compact) -->
+  <g transform="translate(60, 740)">
+    <rect x="0" y="0" width="380" height="140" rx="4" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="1.4"/>
+    <text x="16" y="28" class="comp-title-accent">Garantía de Continuidad (RF-062)</text>
+    <text x="16" y="54" class="body">El Motor de Audio se ejecuta en el backend</text>
+    <text x="16" y="74" class="body">local Python, fuera del navegador. Si la</text>
+    <text x="16" y="94" class="body">pestaña se recarga por error, la música</text>
+    <text x="16" y="114" class="body">no se corta y la UI se reconecta por WS.</text>
+  </g>
+
+  <!-- Legend Footer -->
+  <line x1="60" y1="986" x2="1860" y2="986" stroke="#1A1A1A" stroke-width="1.2"/>
+  <text x="60" y="1018" class="pkg-title">Leyenda UML 2.5:</text>
+
+  <use href="#uml-comp-icon" x="210" y="1001"/>
+  <text x="242" y="1018" class="legend-txt">Componente interno / UI</text>
+
+  <rect x="420" y="1004" width="22" height="16" fill="#F4F7FB" stroke="#2B4C7E" stroke-width="1.8"/>
+  <text x="452" y="1018" class="legend-txt">Núcleo musical y audio (acento)</text>
+
+  <rect x="690" y="1004" width="22" height="16" fill="#ECEFF3" stroke="#1A1A1A" stroke-width="1.4"/>
+  <text x="722" y="1018" class="legend-txt">Sistema externo / actor</text>
+
+  <circle cx="905" cy="1012" r="5" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.6"/>
+  <path d="M 905 1002 A 10 10 0 0 0 905 1022" fill="none" stroke="#1A1A1A" stroke-width="1.6"/>
+  <text x="926" y="1018" class="legend-txt">Interfaz provista / requerida (ball-and-socket)</text>
+
+  <line x1="1250" y1="1012" x2="1300" y2="1012" class="wire" marker-end="url(#arrow)"/>
+  <text x="1312" y="1018" class="legend-txt">Flujo / invocación</text>
+
+  <line x1="1460" y1="1012" x2="1510" y2="1012" class="wire-accent" marker-end="url(#arrow-accent)"/>
+  <text x="1522" y="1018" class="legend-txt">Audio / tiempo real</text>
+
+  <text x="1860" y="1018" text-anchor="end" class="mono">3840×2160 · PNG 4K</text>
+  <text x="60" y="1048" class="subtitle">Documentación detallada y glosario de módulos en diseno.md · Sin notas flotantes extensas dentro del diagrama.</text>
+</svg>

@@ -1,0 +1,342 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2100 1080" width="2100" height="1080">
+  <defs>
+    <style>
+      .title { font-family: "Segoe UI", Arial, sans-serif; font-size: 26px; font-weight: 700; fill: #1A1A1A; }
+      .subtitle { font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; fill: #4A4A4A; }
+      .stereo { font-family: "Segoe UI", Arial, sans-serif; font-size: 11px; fill: #4A4A4A; }
+      .cls-name { font-family: "Segoe UI", Arial, sans-serif; font-size: 14.5px; font-weight: 700; fill: #1A1A1A; }
+      .attr { font-family: Consolas, monospace; font-size: 11px; fill: #1A1A1A; }
+      .enum-val { font-family: Consolas, monospace; font-size: 11px; fill: #1A1A1A; }
+      .mult { font-family: Consolas, monospace; font-size: 11.5px; font-weight: 700; fill: #1A1A1A; }
+      .rel-lbl { font-family: "Segoe UI", Arial, sans-serif; font-size: 11px; font-style: italic; fill: #1A1A1A; }
+      .legend-txt { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; fill: #4A4A4A; }
+      .comp-line { stroke: #1A1A1A; stroke-width: 1.5; fill: none; }
+      .ref-line { stroke: #1A1A1A; stroke-width: 1.5; stroke-dasharray: 6,4; fill: none; }
+    </style>
+    <marker id="diamond-filled" viewBox="0 0 18 10" refX="1" refY="5" markerWidth="16" markerHeight="10" orient="auto">
+      <path d="M 0 5 L 8 1 L 16 5 L 8 9 z" fill="#1A1A1A" stroke="#1A1A1A" stroke-width="1"/>
+    </marker>
+    <marker id="open-arrow-bw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#1A1A1A" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <!-- STRICTLY 100% BLACK, WHITE AND GRAY -->
+  <rect x="0" y="0" width="2100" height="1080" fill="#FFFFFF"/>
+
+  <!-- Header -->
+  <line x1="50" y1="84" x2="2050" y2="84" stroke="#1A1A1A" stroke-width="1.5"/>
+  <text x="50" y="45" class="title">DJ IA — Diagrama de Clases de Dominio (UML 2.5 + DDD)</text>
+  <text x="50" y="69" class="subtitle">Agregados, Entidades, Value Objects y Enumeraciones · 100 % blanco, negro y gris · Tipos completos sin abreviaturas</text>
+  <text x="2050" y="45" text-anchor="end" class="attr">v1.0 · Etapa 2: Diseño</text>
+  <text x="2050" y="69" text-anchor="end" class="subtitle">domain/entities.py · value_objects.py</text>
+
+  <!-- ==================== AGGREGATE 1: SESSION (LEFT) ==================== -->
+  <!-- Aggregate boundary box -->
+  <rect x="50" y="106" width="930" height="638" rx="4" fill="none" stroke="#4A4A4A" stroke-width="1.2" stroke-dasharray="5,4"/>
+  <text x="64" y="125" class="stereo">Bounded Context / Agregado: Sesión</text>
+
+  <!-- Aggregate Root: Session -->
+  <g transform="translate(80, 146)">
+    <rect x="0" y="0" width="430" height="296" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2.2"/>
+    <rect x="0" y="0" width="430" height="46" fill="#D8DCE2" stroke="#1A1A1A" stroke-width="2.2"/>
+    <text x="215" y="18" text-anchor="middle" class="stereo">«Aggregate Root»</text>
+    <text x="215" y="37" text-anchor="middle" class="cls-name">Session</text>
+    <!-- Attributes -->
+    <text x="14" y="68" class="attr">- sessionId: UUID</text>
+    <text x="14" y="86" class="attr">- status: SessionStatus</text>
+    <text x="14" y="104" class="attr">- context: MusicalContext</text>
+    <text x="14" y="122" class="attr">- activeDeck: String</text>
+    <text x="14" y="140" class="attr">- masterVolume: Float</text>
+    <text x="14" y="158" class="attr">- muted: Boolean</text>
+    <text x="14" y="176" class="attr">- offlineMode: Boolean</text>
+    <text x="14" y="194" class="attr">- startedAt: LocalDateTime</text>
+    <text x="14" y="212" class="attr">- updatedAt: LocalDateTime</text>
+    <!-- Methods -->
+    <line x1="0" y1="224" x2="430" y2="224" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="14" y="244" class="attr">+ changeContext(MusicalContext, ChangePace): void</text>
+    <text x="14" y="262" class="attr">+ enqueueTrack(UUID, QueueItemOrigin): void</text>
+    <text x="14" y="280" class="attr">+ removeQueueItem(UUID): void</text>
+  </g>
+
+  <!-- Value Object: MusicalContext (below Session, left) -->
+  <g transform="translate(75, 502)">
+    <rect x="0" y="0" width="248" height="174" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="248" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="124" y="17" text-anchor="middle" class="stereo">«Value Object»</text>
+    <text x="124" y="35" text-anchor="middle" class="cls-name">MusicalContext</text>
+    <text x="12" y="66" class="attr">- eventType: String</text>
+    <text x="12" y="84" class="attr">- mood: String</text>
+    <text x="12" y="102" class="attr">- intensity: IntensityLevel</text>
+    <text x="12" y="120" class="attr">- genres: List&lt;String&gt;</text>
+    <text x="12" y="138" class="attr">- artists: List&lt;String&gt;</text>
+    <text x="12" y="156" class="attr">- allowArtistSet: Boolean</text>
+  </g>
+  <!-- Composition: Session 1 ◆── 1 MusicalContext -->
+  <line x1="199" y1="442" x2="199" y2="502" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="212" y="464" class="mult">1</text>
+  <text x="212" y="492" class="mult">1</text>
+
+  <!-- Entity: SessionEvent (below Session, right) -->
+  <g transform="translate(340, 502)">
+    <rect x="0" y="0" width="242" height="156" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="242" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="121" y="17" text-anchor="middle" class="stereo">«Entity»</text>
+    <text x="121" y="35" text-anchor="middle" class="cls-name">SessionEvent</text>
+    <text x="12" y="66" class="attr">- eventId: UUID</text>
+    <text x="12" y="84" class="attr">- trackId: UUID</text>
+    <text x="12" y="102" class="attr">- actionType: String</text>
+    <text x="12" y="120" class="attr">- occurredAt: LocalDateTime</text>
+    <text x="12" y="138" class="attr">- details: String</text>
+  </g>
+  <!-- Composition: Session 1 ◆── 0..* SessionEvent -->
+  <line x1="430" y1="442" x2="430" y2="502" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="443" y="464" class="mult">1</text>
+  <text x="443" y="492" class="mult">0..*</text>
+
+  <!-- Entity: QueueItem -->
+  <g transform="translate(590, 146)">
+    <rect x="0" y="0" width="350" height="164" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="350" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="175" y="17" text-anchor="middle" class="stereo">«Entity»</text>
+    <text x="175" y="35" text-anchor="middle" class="cls-name">QueueItem</text>
+    <text x="14" y="66" class="attr">- itemId: UUID</text>
+    <text x="14" y="84" class="attr">- trackId: UUID</text>
+    <text x="14" y="102" class="attr">- position: Integer</text>
+    <text x="14" y="120" class="attr">- origin: QueueItemOrigin</text>
+    <text x="14" y="138" class="attr">- confirmedByUser: Boolean</text>
+    <text x="14" y="154" class="attr">- addedAt: LocalDateTime</text>
+  </g>
+  <!-- Composition: Session 1 ◆── 0..* QueueItem -->
+  <line x1="510" y1="226" x2="590" y2="226" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="530" y="216" class="mult">1</text>
+  <text x="562" y="216" class="mult">0..*</text>
+
+  <!-- Entity: TransitionPlan -->
+  <g transform="translate(590, 342)">
+    <rect x="0" y="0" width="350" height="184" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="350" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="175" y="17" text-anchor="middle" class="stereo">«Entity»</text>
+    <text x="175" y="35" text-anchor="middle" class="cls-name">TransitionPlan</text>
+    <text x="14" y="66" class="attr">- planId: UUID</text>
+    <text x="14" y="84" class="attr">- fromTrackId: UUID</text>
+    <text x="14" y="102" class="attr">- toTrackId: UUID</text>
+    <text x="14" y="120" class="attr">- strategy: TransitionStrategy</text>
+    <text x="14" y="138" class="attr">- tempoAdjustRatio: Float</text>
+    <text x="14" y="156" class="attr">- targetDurationSeconds: Integer</text>
+    <text x="14" y="174" class="attr">- reason: String</text>
+  </g>
+  <!-- Composition: Session 1 ◆── 0..1 TransitionPlan -->
+  <line x1="510" y1="364" x2="590" y2="364" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="530" y="354" class="mult">1</text>
+  <text x="556" y="354" class="mult">0..1</text>
+
+  <!-- Value Object: TransitionPoint -->
+  <g transform="translate(610, 568)">
+    <rect x="0" y="0" width="310" height="110" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="310" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="155" y="17" text-anchor="middle" class="stereo">«Value Object»</text>
+    <text x="155" y="35" text-anchor="middle" class="cls-name">TransitionPoint</text>
+    <text x="14" y="66" class="attr">- positionSeconds: Float</text>
+    <text x="14" y="84" class="attr">- barIndex: Integer</text>
+    <text x="14" y="102" class="attr">- confidence: Float</text>
+  </g>
+  <!-- Composition: TransitionPlan 1 ◆── 2 TransitionPoint -->
+  <line x1="765" y1="526" x2="765" y2="568" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="778" y="544" class="mult">1</text>
+  <text x="778" y="562" class="mult">2</text>
+
+  <!-- ==================== AGGREGATE 2: TRACK (RIGHT) ==================== -->
+  <rect x="1120" y="106" width="930" height="638" rx="4" fill="none" stroke="#4A4A4A" stroke-width="1.2" stroke-dasharray="5,4"/>
+  <text x="1134" y="125" class="stereo">Bounded Context / Agregado: Catálogo y Perfil Musical</text>
+
+  <!-- Cross-aggregate reference by ID (NO composition, NO triangle) -->
+  <line x1="940" y1="226" x2="1147" y2="226" class="ref-line" marker-end="url(#open-arrow-bw)"/>
+  <text x="1044" y="212" text-anchor="middle" class="rel-lbl">«referencia por ID</text>
+  <text x="1044" y="246" text-anchor="middle" class="attr">(trackId)»</text>
+
+  <!-- Aggregate Root: Track -->
+  <g transform="translate(1150, 146)">
+    <rect x="0" y="0" width="430" height="296" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2.2"/>
+    <rect x="0" y="0" width="430" height="46" fill="#D8DCE2" stroke="#1A1A1A" stroke-width="2.2"/>
+    <text x="215" y="18" text-anchor="middle" class="stereo">«Aggregate Root»</text>
+    <text x="215" y="37" text-anchor="middle" class="cls-name">Track</text>
+    <text x="14" y="68" class="attr">- trackId: UUID</text>
+    <text x="14" y="86" class="attr">- sourceType: TrackSourceType</text>
+    <text x="14" y="104" class="attr">- externalId: String</text>
+    <text x="14" y="122" class="attr">- title: String</text>
+    <text x="14" y="140" class="attr">- artist: String</text>
+    <text x="14" y="158" class="attr">- durationSeconds: Integer</text>
+    <text x="14" y="176" class="attr">- availability: AvailabilityStatus</text>
+    <text x="14" y="194" class="attr">- acousticProfile: AcousticProfile</text>
+    <text x="14" y="212" class="attr">- semanticProfile: SemanticProfile</text>
+    <line x1="0" y1="226" x2="430" y2="226" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="14" y="246" class="attr">+ isMixable(): Boolean</text>
+    <text x="14" y="264" class="attr">+ matchesAutoDurationFilter(): Boolean</text>
+    <text x="14" y="282" class="attr">+ updateLoudness(LoudnessProfile): void</text>
+  </g>
+
+  <!-- Value Object: AcousticProfile -->
+  <g transform="translate(1655, 146)">
+    <rect x="0" y="0" width="365" height="164" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="365" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="182" y="17" text-anchor="middle" class="stereo">«Value Object»</text>
+    <text x="182" y="35" text-anchor="middle" class="cls-name">AcousticProfile</text>
+    <text x="14" y="66" class="attr">- bpm: Float</text>
+    <text x="14" y="84" class="attr">- rhythmStability: Float</text>
+    <text x="14" y="102" class="attr">- energyScore: Float</text>
+    <text x="14" y="120" class="attr">- beatTimestamps: List&lt;Float&gt;</text>
+    <text x="14" y="138" class="attr">- cueInSeconds: Float</text>
+    <text x="14" y="154" class="attr">- cueOutSeconds: Float</text>
+  </g>
+  <!-- Composition: Track 1 ◆── 0..1 AcousticProfile -->
+  <line x1="1580" y1="226" x2="1655" y2="226" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="1600" y="216" class="mult">1</text>
+  <text x="1622" y="216" class="mult">0..1</text>
+
+  <!-- Value Object: SemanticProfile -->
+  <g transform="translate(1655, 342)">
+    <rect x="0" y="0" width="365" height="134" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="365" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="182" y="17" text-anchor="middle" class="stereo">«Value Object»</text>
+    <text x="182" y="35" text-anchor="middle" class="cls-name">SemanticProfile</text>
+    <text x="14" y="66" class="attr">- detectedGenres: List&lt;String&gt;</text>
+    <text x="14" y="84" class="attr">- detectedMoods: List&lt;String&gt;</text>
+    <text x="14" y="102" class="attr">- regionTag: String</text>
+    <text x="14" y="120" class="attr">- sourceKeywords: List&lt;String&gt;</text>
+  </g>
+  <!-- Composition: Track 1 ◆── 1 SemanticProfile -->
+  <line x1="1580" y1="382" x2="1655" y2="382" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="1600" y="372" class="mult">1</text>
+  <text x="1635" y="372" class="mult">1</text>
+
+  <!-- Value Object: LoudnessProfile -->
+  <g transform="translate(1655, 514)">
+    <rect x="0" y="0" width="365" height="114" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="365" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="182" y="17" text-anchor="middle" class="stereo">«Value Object»</text>
+    <text x="182" y="35" text-anchor="middle" class="cls-name">LoudnessProfile</text>
+    <text x="14" y="66" class="attr">- integratedLufs: Float</text>
+    <text x="14" y="84" class="attr">- truePeakDb: Float</text>
+    <text x="14" y="102" class="attr">- gainAdjustmentDb: Float</text>
+  </g>
+  <!-- Composition: Track 1 ◆── 0..1 LoudnessProfile -->
+  <path d="M 1550 442 L 1550 568 L 1655 568" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="1562" y="466" class="mult">1</text>
+  <text x="1618" y="558" class="mult">0..1</text>
+
+  <!-- Entity: AudioCacheEntry -->
+  <g transform="translate(1150, 502)">
+    <rect x="0" y="0" width="360" height="156" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.5"/>
+    <rect x="0" y="0" width="360" height="44" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.5"/>
+    <text x="180" y="17" text-anchor="middle" class="stereo">«Entity»</text>
+    <text x="180" y="35" text-anchor="middle" class="cls-name">AudioCacheEntry</text>
+    <text x="14" y="66" class="attr">- cacheId: UUID</text>
+    <text x="14" y="84" class="attr">- localFilePath: String</text>
+    <text x="14" y="102" class="attr">- sizeBytes: Long</text>
+    <text x="14" y="120" class="attr">- lastAccessedAt: LocalDateTime</text>
+    <text x="14" y="138" class="attr">- pinnedForPlayback: Boolean</text>
+  </g>
+  <!-- Composition: Track 1 ◆── 0..1 AudioCacheEntry -->
+  <line x1="1330" y1="442" x2="1330" y2="502" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="1342" y="464" class="mult">1</text>
+  <text x="1342" y="492" class="mult">0..1</text>
+
+  <!-- ==================== ENUMERATIONS BAND (BOTTOM, NO '-' OR METHODS) ==================== -->
+  <!-- Row of 7 enumerations cleanly spaced across 2000px -->
+  <!-- Total width 2000px: 7 boxes * 268px + 6 gaps * 20.6px = 2000 -->
+  <g transform="translate(50, 774)">
+    <rect x="0" y="0" width="268" height="168" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <rect x="0" y="0" width="268" height="40" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="134" y="16" text-anchor="middle" class="stereo">«enumeration»</text>
+    <text x="134" y="33" text-anchor="middle" class="cls-name">SessionStatus</text>
+    <text x="14" y="62" class="enum-val">CONFIGURING</text>
+    <text x="14" y="80" class="enum-val">ACTIVE</text>
+    <text x="14" y="98" class="enum-val">PAUSED</text>
+    <text x="14" y="116" class="enum-val">OFFLINE_FALLBACK</text>
+    <text x="14" y="134" class="enum-val">FINALIZING</text>
+    <text x="14" y="152" class="enum-val">ENDED</text>
+  </g>
+
+  <g transform="translate(338, 774)">
+    <rect x="0" y="0" width="268" height="168" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <rect x="0" y="0" width="268" height="40" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="134" y="16" text-anchor="middle" class="stereo">«enumeration»</text>
+    <text x="134" y="33" text-anchor="middle" class="cls-name">IntensityLevel</text>
+    <text x="14" y="68" class="enum-val">CALM</text>
+    <text x="14" y="92" class="enum-val">MODERATE</text>
+    <text x="14" y="116" class="enum-val">HIGH</text>
+    <text x="14" y="140" class="enum-val">AUTOMATIC</text>
+  </g>
+
+  <g transform="translate(626, 774)">
+    <rect x="0" y="0" width="268" height="168" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <rect x="0" y="0" width="268" height="40" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="134" y="16" text-anchor="middle" class="stereo">«enumeration»</text>
+    <text x="134" y="33" text-anchor="middle" class="cls-name">TransitionStrategy</text>
+    <text x="14" y="68" class="enum-val">BEATMATCH_TIMESTRETCH</text>
+    <text x="14" y="92" class="enum-val">PHRASE_CROSSFADE</text>
+    <text x="14" y="116" class="enum-val">SHORT_CUT</text>
+    <text x="14" y="140" class="enum-val">SAFE_FALLBACK</text>
+  </g>
+
+  <g transform="translate(914, 774)">
+    <rect x="0" y="0" width="268" height="168" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <rect x="0" y="0" width="268" height="40" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="134" y="16" text-anchor="middle" class="stereo">«enumeration»</text>
+    <text x="134" y="33" text-anchor="middle" class="cls-name">AvailabilityStatus</text>
+    <text x="14" y="68" class="enum-val">DISCOVERABLE</text>
+    <text x="14" y="92" class="enum-val">PLAYABLE_ONLY</text>
+    <text x="14" y="116" class="enum-val">MIXABLE</text>
+    <text x="14" y="140" class="enum-val">UNAVAILABLE</text>
+  </g>
+
+  <g transform="translate(1202, 774)">
+    <rect x="0" y="0" width="268" height="168" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <rect x="0" y="0" width="268" height="40" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="134" y="16" text-anchor="middle" class="stereo">«enumeration»</text>
+    <text x="134" y="33" text-anchor="middle" class="cls-name">QueueItemOrigin</text>
+    <text x="14" y="68" class="enum-val">USER_NEXT</text>
+    <text x="14" y="92" class="enum-val">USER_QUEUE</text>
+    <text x="14" y="116" class="enum-val">USER_MIX_NOW</text>
+    <text x="14" y="140" class="enum-val">AI_AUTO</text>
+  </g>
+
+  <g transform="translate(1490, 774)">
+    <rect x="0" y="0" width="268" height="168" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <rect x="0" y="0" width="268" height="40" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="134" y="16" text-anchor="middle" class="stereo">«enumeration»</text>
+    <text x="134" y="33" text-anchor="middle" class="cls-name">ChangePace</text>
+    <text x="14" y="84" class="enum-val">GRADUAL</text>
+    <text x="14" y="118" class="enum-val">AS_SOON_AS_POSSIBLE</text>
+  </g>
+
+  <g transform="translate(1778, 774)">
+    <rect x="0" y="0" width="272" height="168" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+    <rect x="0" y="0" width="272" height="40" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.4"/>
+    <text x="136" y="16" text-anchor="middle" class="stereo">«enumeration»</text>
+    <text x="136" y="33" text-anchor="middle" class="cls-name">TrackSourceType</text>
+    <text x="14" y="84" class="enum-val">YOUTUBE</text>
+    <text x="14" y="118" class="enum-val">LOCAL_FILE</text>
+  </g>
+
+  <!-- Legend Footer -->
+  <line x1="50" y1="986" x2="2050" y2="986" stroke="#1A1A1A" stroke-width="1.2"/>
+  <text x="50" y="1018" class="cls-name" style="font-size:13.5px;">Leyenda UML 2.5 + DDD:</text>
+
+  <rect x="240" y="1004" width="22" height="16" fill="#D8DCE2" stroke="#1A1A1A" stroke-width="2"/>
+  <text x="272" y="1018" class="legend-txt">«Aggregate Root»</text>
+
+  <rect x="420" y="1004" width="22" height="16" fill="#EDEDED" stroke="#1A1A1A" stroke-width="1.4"/>
+  <text x="452" y="1018" class="legend-txt">«Entity» / «Value Object» / «enumeration»</text>
+
+  <line x1="755" y1="1012" x2="815" y2="1012" class="comp-line" marker-start="url(#diamond-filled)"/>
+  <text x="826" y="1018" class="legend-txt">Composición (multiplicidad en ambos extremos)</text>
+
+  <line x1="1170" y1="1012" x2="1235" y2="1012" class="ref-line" marker-end="url(#open-arrow-bw)"/>
+  <text x="1246" y="1018" class="legend-txt">Referencia entre Agregados (por ID)</text>
+
+  <text x="2050" y="1018" text-anchor="end" class="attr">4200×2160 · PNG 4K</text>
+  <text x="50" y="1048" class="subtitle">Sin triángulos de doble composición · Las enumeraciones no llevan guiones (-) ni métodos · Diccionario de datos SQLite en diseno.md.</text>
+</svg>
