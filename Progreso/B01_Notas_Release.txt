@@ -1,0 +1,13 @@
+DJ IA - Notas de Release Bloque B01 (v1.0)
+
+Resumen de la primera version funcional publicada en GitHub (rama main, tag b01-v1.0):
+
+- Arquitectura Monolito Modular Local en Python 3.11 + FastAPI + React/TypeScript/Vite con costo 0 y sin GPU obligatoria.
+- Separacion en 4 capas DDD + Clean Architecture (domain, application, interfaces, infrastructure) y base de datos SQLite local ACID.
+- Integracion con YouTube como fuente principal mediante yt-dlp y FFmpeg hacia cache temporal local LRU (1.5 GB), con respaldo en biblioteca local y modo sin internet.
+- Motor de audio doble deck nativo en backend Python (sounddevice) que sobrevive a recargas accidentales del navegador, con normalizacion a -14 LUFS, time-stretch sin deformar tono (librubberband), EQ de 3 bandas con Bass-Swap, HPF sweep, Echo-Out vectorizado y blend ligero HPSS en CPU.
+- Fases de la reunion (Calentamiento, Subida, Pico, Respiro), Rueda de Camelot, deteccion de secciones y drop, configuraciones favoritas e historial automatico de sesiones.
+- Lanzadores portables en Windows (instalar_dj_ia.ps1 e iniciar_dj_ia.ps1) en ASCII puro con deteccion automatica de puerto libre.
+- Suite de pruebas automatizadas pytest (7/7 aprobadas) y build de produccion del frontend sin errores.
+
+Siguiente bloque planificado (B02): validar fluidez en vivo, eliminar todo delay en controles y busqueda, acelerar el analisis inicial en frio y probar sesiones continuas largas.

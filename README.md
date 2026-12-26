@@ -57,9 +57,11 @@ DJ-IA/
 ├── docs/diagramas/        # 5 diagramas UML 2.5 en SVG vectorial puro + PNG 4K auditados
 ├── instalar_dj_ia.ps1     # Instalador portable de 1 clic para Windows ($0)
 ├── iniciar_dj_ia.ps1      # Lanzador inteligente (evita conflictos de puerto Errno 10048)
-├── requisitos.md          # Especificación de requisitos (v2.0)
-├── diseno.md              # Documento de análisis, diseño, esquema SQLite y umbrales medidos
-└── estado_actual.md       # Estado real del ciclo de vida del proyecto
+├── _Conocimiento/         # 5 archivos maestros fijos (espejo de ChatGPT: estado, bloques, decisiones, patrones)
+├── _Plantillas/           # 4 plantillas operativas (inicio, cierre de chat, cierre del día, cierre de bloque)
+├── Progreso/              # Foto viva (Estado_Desarrollo.md), notas de release y Bitacora/
+├── requisitos.md          # Especificación de requisitos (v2.3)
+└── diseno.md              # Documento de análisis, diseño, esquema SQLite y umbrales medidos
 ```
 
 ### Diagramas UML 2.5 (4K)

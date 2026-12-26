@@ -1,9 +1,10 @@
 # DJ IA — Especificación inicial de requisitos
 
-**Versión:** 2.0 (sistema completo de mezcla DJ autónoma portable — producción)  
-**Etapa:** Implementado y verificado (listo para prueba auditiva en vivo)  
-**Estado:** Aprobado por el usuario — capacidades clave P0 + P1/DSP integradas en estándar producción  
-**Enfoque inicial:** Fiestas y reuniones sociales  
+**Versión:** 2.3 (especificación integral validada de todos los módulos A–G — lista para `B02`–`B08`)  
+**Etapa:** En evolución por bloques (`B01` cerrado con tag `b01-v1.0`; siguiente: `B02`)  
+**Estado:** Aprobado por el usuario — adaptable a cualquier situación, 100 % español latino (UI, comentarios e identificadores de código) y mezclas creativas reales  
+**Enfoque:** Adaptable a cualquier situación o momento (fiestas, reuniones, celebraciones deportivas y uso cotidiano)  
+**Idioma:** Español latino (interfaz, mensajes y documentación)  
 **Objetivo de costo:** $0 en APIs, servicios y servidores obligatorios
 
 > Este documento traslada a requisitos la visión conversada. Describe **lo que queremos construir**, no afirma que ya esté desarrollado ni selecciona un stack definitivo.
@@ -22,7 +23,7 @@ Los contextos de estudio, relajación, entrenamiento y otros forman parte de la 
 - **Autónomo sin ser arbitrario:** el sistema decide dentro del contexto configurado; el usuario tiene la última palabra.
 - **Contexto multidimensional:** *tipo de evento + ambiente emocional deseado + intensidad + gustos + evolución temporal*.
 - **Selección inteligente:** no siempre elegir la canción con BPM más parecido; equilibrar transición, intención y variedad.
-- **Mezcla real:** analizar ritmos, secciones y puntos musicales; no considerar un crossfade fijo como objetivo final.
+- **Mezcla real y mesa de DJ propia:** analizar ritmos, secciones, tonalidad y puntos musicales; operar autónomamente una **mesa de mezcla virtual completa** (EQ 3 bandas, filtros resonantes, efectos de sonido sincronizados al BPM, loops/buildups, sampler/pads y capas/stems) en lugar de un crossfade plano.
 - **Edición musical interna:** capacidad futura de saltar o enlazar partes de una misma canción sin alterar el archivo original.
 - **Amplitud de contenido:** no limitarse a catálogos comerciales; interés especial en remixes, versiones en vivo, música regional, cánticos de hinchadas y otras grabaciones difíciles de encontrar.
 - **Fuentes desacopladas:** el motor de mezcla debe poder trabajar con audio procesable sin depender de un solo proveedor.
@@ -75,7 +76,7 @@ Prioridades: **P0 = primera versión funcional (estándar producción)**, **P1 =
 | RF-002 | Presentar tipos de evento predefinidos y opción personalizada. | P0 |
 | RF-003 | Permitir elegir un ambiente emocional separado del tipo de evento. | P0 |
 | RF-004 | Permitir elegir intensidad tranquila, moderada, alta o automática. | P0 |
-| RF-005 | Recomendar géneros según evento, ambiente e intensidad, priorizando por defecto repertorio latino/ecuatoriano y manteniendo apertura total a cualquier género o idioma internacional. | P0 |
+| RF-005 | Recomendar géneros según evento, ambiente e intensidad, interpretando también palabras clave de situaciones personalizadas (mañana/desayuno, entrenar, manejar, asado, trabajo) y priorizando por defecto repertorio latino/ecuatoriano con apertura global. | P0 |
 | RF-006 | Recomendar artistas asociados al contexto y géneros, priorizando por defecto repertorio latino/ecuatoriano y manteniendo apertura total a cualquier artista o idioma internacional. | P0 |
 | RF-007 | Permitir añadir, quitar y ajustar géneros y artistas antes de iniciar. | P0 |
 | RF-008 | Permitir usar las recomendaciones sin realizar configuraciones extensas. | P0 |
@@ -88,13 +89,13 @@ Prioridades: **P0 = primera versión funcional (estándar producción)**, **P1 =
 | ID | Requisito | Prioridad |
 |---|---|---|
 | RF-012 | Ofrecer búsqueda musical por nombre, artista o texto libre, incluso para grabaciones no comerciales. | P0 |
-| RF-013 | Presentar resultados identificables con título, autor/canal, duración, origen e imagen cuando existan. | P0 |
+| RF-013 | Presentar resultados identificables con título, autor/canal, duración, origen, carátula y etiqueta de versión (Oficial / En vivo / Remix / Letra) cuando existan, sin pre-escucha de audio que interrumpa los parlantes. | P0 |
 | RF-014 | Permitir seleccionar un resultado y confirmar su incorporación mediante **alerta/diálogo explícito de validación** antes de iniciar o encolar («Iniciar con esta canción», «Siguiente», «Agregar a cola», «Mezclar ahora»). | P0 |
 | RF-015 | Soportar biblioteca local de audio procesable como respaldo y para pruebas controladas, sin ser requisito previo para usar el sistema. | P0 |
 | RF-016 | Integrar búsqueda y obtención compatible con YouTube como **fuente principal** mediante caché temporal local de sesión, sin exigir API oficial de pago (sujeto a verificación de factibilidad técnica en Diseño, evaluando `yt-dlp`). En recomendaciones automáticas excluir videos < 45 s y > 10 min; en búsqueda manual no aplicar límite de duración. | P0 |
 | RF-017 | Distinguir claramente si un resultado puede descubrirse, reproducirse o procesarse para mezcla; no prometer mezclas con audio inaccesible. | P0 |
 | RF-018 | Permitir cambiar o incorporar proveedores sin rediseñar el motor musical. | P1 |
-| RF-019 | Mantener alternativas cuando la pista elegida no esté disponible. | P0 |
+| RF-019 | Mantener alternativas cuando la pista elegida no esté disponible; si un video de YouTube tiene DRM, buscar y usar automáticamente la mejor versión sin DRM de la misma canción (YouTube Audio/Letra o SoundCloud vía `yt-dlp`) con un aviso discreto al usuario. | P0 |
 | RF-058 | Gestionar automáticamente el caché temporal local de audio: aplicar un límite de espacio en disco, eliminar pistas ya reproducidas que no se necesiten y limpiar temporales al finalizar la sesión. | P0 |
 | RF-059 | Mantener la sesión activa ante una caída temporal de internet reproduciendo pistas ya disponibles en caché local o biblioteca local, mostrando un aviso claro no bloqueante y retomando YouTube automáticamente al recuperarse la conexión. | P0 |
 
@@ -105,7 +106,7 @@ Prioridades: **P0 = primera versión funcional (estándar producción)**, **P1 =
 | RF-020 | Permitir iniciar manualmente con una pista confirmada por el usuario. | P0 |
 | RF-021 | Si no se elige pista inicial, permitir que DJ IA seleccione una según el contexto. | P0 |
 | RF-022 | Mostrar pista, artista/fuente disponible, duración, progreso y estado de reproducción. | P0 |
-| RF-023 | Disponer de pausar, reanudar, siguiente (saltar pista actual en 1 clic con transición rápida y limpia, sin alerta de confirmación) y búsqueda sin salir de la sesión. | P0 |
+| RF-023 | Disponer de pausar, reanudar, siguiente (saltar pista actual en 1 clic con transición rápida y limpia, sin alerta de confirmación), búsqueda sin salir de la sesión y desplazamiento manual en la pista (*seek*) disponible dentro de la mesa DJ colapsable para evitar saltos accidentales. | P0 |
 | RF-024 | Mantener reproducción al abrir búsquedas, modificar cola o preferencias. | P0 |
 | RF-025 | Preparar con antelación la siguiente pista para minimizar silencios. | P0 |
 | RF-060 | Normalizar automáticamente el volumen percibido (loudness) entre pistas de distinta procedencia y ofrecer control de volumen maestro y silencio (mute) en la pantalla en vivo. | P0 |
@@ -123,13 +124,13 @@ Prioridades: **P0 = primera versión funcional (estándar producción)**, **P1 =
 | RF-030 | Evitar repetir la **misma canción** dentro de un periodo configurable o razonable, pero permitir encadenar canciones consecutivas o un set completo del mismo artista (p. ej., un set nostálgico de Marqués o de perreo de Jombriel) cuando encaje con el contexto o la elección del usuario. | P0 |
 | RF-031 | Ajustar gradualmente la intensidad cuando el contexto así lo requiera (tanto en intensidad «automática» como al elegir «Cambio gradual» en vivo). | P0 |
 | RF-032 | Elegir entre continuidad de estilo y cambios de género, sin romper arbitrariamente la intención del usuario. | P0 |
-| RF-033 | Aprender preferencias a partir de interacciones, con posibilidad de conservarlas o restablecerlas. | P1 |
+| RF-033 | Aprender localmente preferencias a partir de interacciones (canciones más escuchadas, pedidos y reducción automática de estilos omitidos 2 veces seguidas), con posibilidad de conservar o restablecer la memoria. | P0 |
 
 ### E. Transiciones y motor de mezclas
 
 | ID | Requisito | Prioridad |
 |---|---|---|
-| RF-034 | Reproducir y controlar dos pistas de audio accesible para preparar transiciones hacia **una sola salida de audio principal** (parlantes de la fiesta), sin requerir doble canal ni pre-escucha por audífonos. | P0 |
+| RF-034 | Reproducir, sincronizar y mezclar simultáneamente al menos dos pistas —incluyendo capas/stems (voz, percusión, instrumental), loops y efectos— a partir de cualquier canción disponible sin bloqueo DRM (YouTube o biblioteca local), hacia una sola salida de audio principal (parlantes), sin requerir doble canal ni pre-escucha por audífonos. | P0 |
 | RF-035 | Identificar puntos candidatos de salida/entrada sin exigir que termine la pista actual. | P0 |
 | RF-036 | Preparar y ejecutar transiciones con **beatmatching y ajuste de tempo (sin deformar el tono)** cuando el material sea compatible; usar `RF-038` como alternativa segura cuando el ritmo sea irregular o el salto sea demasiado grande. | P0 |
 | RF-037 | Ejecutar transición programada sin silencio inesperado ni interrupción de la pista actual. | P0 |
@@ -137,7 +138,8 @@ Prioridades: **P0 = primera versión funcional (estándar producción)**, **P1 =
 | RF-039 | Decidir dinámicamente cuánto tiempo mantener una canción de acuerdo con el momento de la sesión; no esperar obligatoriamente al final ni fijar duración total obligatoria. | P0 |
 | RF-040 | Identificar intro, verso, coro/drop, breakdown o final con suficiente confianza para elegir puntos de entrada/salida y cambios internos. | P0 |
 | RF-041 | Conectar segmentos de una misma canción (por ejemplo, intro → coro) de manera temporal, sin modificar el archivo original. | P0 |
-| RF-042 | Implementar efectos avanzados, separación de stems y mashups cuando sean viables. | P2 |
+| RF-042 | Implementar efectos de sonido DJ sincronizados al BPM (HPF/LPF resonante, Echo-Out, Reverb wash-out, Brake/Backspin), loops/loop-roll de *buildup*, separación de stems (`vocals`, `drums`, `bass`, `other`) y mashups creativos (vocal sobre beat) reutilizando librerías gratuitas (p. ej. `Spotify Pedalboard` + `FFmpeg`), adaptando la agresividad al género y ambiente (explosiva en urbano/fiesta; fluida respetando la voz en despecho/balada/salsa romántica). | P0 |
+| RF-063 | Disponer de una **mesa de mezcla DJ virtual opcional y colapsable** (vista limpia por defecto + botón «Ver mesa DJ» con EQ 3 bandas, filtros, crossfader, rack de FX, loops, *seek* y sampler/pads) operada autónomamente por DJ IA (efectos musicales limpios automáticos; efectos llamativos como sirena/*airhorn* solo en ambientes festivos o disparo manual). | P0 |
 | RF-043 | Mostrar que una transición se está preparando y cuál es la pista siguiente, sin saturar la interfaz. | P0 |
 | RF-044 | Si falla el análisis, emplear una alternativa musical conservadora antes de bloquear la sesión. | P0 |
 
@@ -158,7 +160,7 @@ Prioridades: **P0 = primera versión funcional (estándar producción)**, **P1 =
 
 | ID | Requisito | Prioridad |
 |---|---|---|
-| RF-053 | Crear una sesión planificada indicando contexto, géneros, duración e intención musical. | P1 |
+| RF-053 | Crear una sesión planificada indicando contexto, géneros, duración e intención musical; al acercarse el cierre, bajar energía en los últimos 10–15 min en fiestas largas (o mantener ritmo en rutinas cortas energéticas) mostrando botón «Extender 30 min». | P1 |
 | RF-054 | Proponer etapas y evolución musical editables por el usuario. | P1 |
 | RF-055 | Ejecutar el plan de forma adaptable a solicitudes realizadas en vivo. | P1 |
 | RF-056 | Permitir guardar un resumen automático de cada sesión finalizada y consultarlo en el historial. | P0 |
@@ -181,7 +183,7 @@ Prioridades: **P0 = primera versión funcional (estándar producción)**, **P1 =
 | RN-11 | No modificar permanentemente las pistas al editar o saltar segmentos. |
 | RN-12 | Una pista solo es mezclable cuando existe acceso real al audio para procesarla. |
 | RN-13 | El sistema no requiere una IA generativa de pago ni conexión a Antigravity durante la reproducción. |
-| RN-14 | Los contextos estudio, relajación y entrenamiento se reservan para futuras fases. |
+| RN-14 | El sistema permite configurar cualquier situación o momento personalizado (fiestas, reuniones, celebraciones deportivas o rutinas diarias), priorizando siempre la calidad audible y las mezclas creativas reales. |
 | RN-15 | En recomendaciones automáticas desde YouTube se filtran videos < 45 s y > 10 min para priorizar pistas reales; en búsquedas manuales el usuario puede elegir cualquier duración (p. ej., cánticos cortos o megamixes). |
 | RN-16 | Se permite encadenar varias pistas o un set completo del mismo artista cuando el contexto o el usuario así lo favorezcan; la restricción de no repetición aplica a la misma canción, no al artista. |
 
@@ -344,18 +346,15 @@ Las pruebas audibles de la primera versión funcional (P0) se realizarán en **c
 - Cambio de ambiente/intensidad en vivo con selector **«Cambio gradual»** vs. **«Lo antes posible»**.
 - Continuidad ante fallos de pista o caída temporal de internet, aviso nativo y recuperación de estado ante recarga accidental del navegador, y validación audible en computadora (interfaz web responsiva; móvil completo después).
 
-### Después de la primera versión funcional (P1)
-- Análisis armónico más profundo y transiciones avanzadas.
-- Mejores integraciones de catálogos y fuentes.
-- Planificador editable de eventos y memorias de sesiones.
-- Edición interna de canciones (intro → coro, etc.).
-- Personalización más sofisticada y otros modos de autonomía.
+### Evolución planificada por bloques (`B02`–`B08`)
+- **`B02`:** fluidez total, cero trabas, eliminación de delay en controles/búsqueda y arranque rápido sin frío.
+- **`B03`–`B04`:** mesa de mezcla DJ virtual propia (`RF-063`), filtros resonantes, Echo-Out al BPM, loops de *buildup*, sampler/pads de efectos, separación de stems, mashups creativos (`RF-042`) y resolución automática de alternativas sin DRM en YouTube (`RF-019`).
+- **`B05`–`B07`:** narrativa/fases adaptable a cualquier situación, UI pro con visualizador de onda/puntos de mezcla, planificador editable de eventos (`RF-053`–`RF-055`), modo asistido (`RF-051`) y aprendizaje local restablecible (`RF-033`).
+- **`B08`:** pruebas integrales audibles, validación de replicación en otra PC Windows y Release v2.0.
 
-### Visión futura
-- Aprendizaje de estilos a partir de DJs.
-- Mashups, separación de elementos musicales y técnicas creativas.
+### Visión futura (post v2.0)
+- Aprendizaje de estilos a partir de sets de DJs.
 - Control conversacional/voz.
-- Contextos de estudio, relajación y entrenamiento.
 - Solicitudes de invitados mediante otros dispositivos.
 
 ## 12. Dependencias y riesgos que deben validarse (sin decidir tecnologías aún)
