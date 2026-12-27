@@ -21,6 +21,7 @@ from backend.infrastructure import (
     AdaptadorConectividad,
     AdaptadorBibliotecaLocal,
     RepositorioSQLite,
+    AdaptadorSoundCloud,
     AdaptadorYouTube,
 )
 from backend.interfaces import CentroWebSocket, create_rest_router, create_ws_router
@@ -42,6 +43,7 @@ def create_app(
     repo = RepositorioSQLite(db_path=db_path)
     cache_mgr = AdaptadorGestorCache(db_path=db_path, cache_dir=cache_dir, max_bytes=cache_max_bytes)
     yt_adapter = AdaptadorYouTube()
+    sc_adapter = AdaptadorSoundCloud()
     local_adapter = AdaptadorBibliotecaLocal(music_dir=local_music_dir)
     analyzer = AdaptadorAnalizadorAudio()
     analyzer.iniciar_precalentamiento_acustico()
@@ -61,6 +63,7 @@ def create_app(
         connectivity=connectivity,
         event_publisher=ws_hub,
         preset_history_repo=repo,
+        soundcloud_source=sc_adapter,
     )
 
     app = FastAPI(title="DJ IA Local", version="1.0.0")

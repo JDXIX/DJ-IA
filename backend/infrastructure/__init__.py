@@ -4,7 +4,7 @@ from .adaptador_gestor_cache import AdaptadorGestorCache
 from .adaptador_conectividad import AdaptadorConectividad
 from .adaptador_biblioteca_local import AdaptadorBibliotecaLocal
 from .repositorio_sqlite import RepositorioSQLite
-from .adaptador_youtube import AdaptadorYouTube
+from .adaptador_youtube import AdaptadorSoundCloud, AdaptadorYouTube
 
 __all__ = [
     "AdaptadorAnalizadorAudio",
@@ -14,4 +14,5 @@ __all__ = [
     "AdaptadorBibliotecaLocal",
     "RepositorioSQLite",
     "AdaptadorYouTube",
+    "AdaptadorSoundCloud",
 ]

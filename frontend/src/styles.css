@@ -211,6 +211,39 @@ body {
   transition: width 0.15s linear;
 }
 
+.control-posicion {
+  margin: 8px 0 4px;
+  flex-wrap: nowrap;
+}
+
+.control-posicion input {
+  flex: 1;
+  min-width: 0;
+}
+
+.mesa-dj {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  align-items: end;
+}
+
+.mesa-dj h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.control-mezcla {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.control-mezcla input[type="range"] {
+  width: 100%;
+}
+
 .meta-row {
   display: flex;
   justify-content: space-between;

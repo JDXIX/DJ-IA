@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
+import unicodedata
 from typing import Any, Optional
 from uuid import UUID, uuid4
 
@@ -53,6 +55,7 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
         connectivity: IConnectivityPort,
         event_publisher: IEventPublisherPort,
         preset_history_repo: Optional[IPresetAndHistoryRepository] = None,
+        soundcloud_source: Optional[IMediaSourcePort] = None,
     ) -> None:
         self._session_repo = session_repo
         self._track_repo = track_repo
@@ -65,6 +68,7 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
         self._connectivity = connectivity
         self._publisher = event_publisher
         self._preset_history_repo = preset_history_repo
+        self._soundcloud_source = soundcloud_source
 
         self._scoring = ServicioPuntuacionPistas()
         self._planner = ServicioPlanificadorTransiciones()
@@ -124,6 +128,10 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
                     break
                 except Exception as exc:
                     logger.warning("Falló descarga inicial de %s: %s. Probando alternativa.", cand.title, exc)
+                    preparada = self._intentar_preparar_alternativa_sin_drm(cand, pinned=True)
+                    if preparada is not None:
+                        wav_path, first_track = preparada
+                        break
                     cand.availability = EstadoDisponibilidad.UNAVAILABLE
                     self._track_repo.save(cand)
             if first_track is None or wav_path is None:
@@ -146,11 +154,15 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
             try:
                 wav_path, first_track = self._ensure_track_ready(first_track, pinned=True)
             except Exception as exc:
-                with self._lock:
-                    first_track.availability = EstadoDisponibilidad.UNAVAILABLE
-                    self._track_repo.save(first_track)
-                    self._session = None
-                raise RuntimeError(str(exc)) from exc
+                preparada = self._intentar_preparar_alternativa_sin_drm(first_track, pinned=True)
+                if preparada is not None:
+                    wav_path, first_track = preparada
+                else:
+                    with self._lock:
+                        first_track.availability = EstadoDisponibilidad.UNAVAILABLE
+                        self._track_repo.save(first_track)
+                        self._session = None
+                    raise RuntimeError(str(exc)) from exc
 
         with self._lock:
             gain_db = first_track.loudness.gain_adjustment_db if first_track.loudness else 0.0
@@ -297,6 +309,13 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
             else:
                 self._set_offline(True)
 
+        if source in ("all", "soundcloud") and self._soundcloud_source is not None:
+            if self._connectivity.esta_en_linea():
+                try:
+                    results.extend(self._soundcloud_source.search(q, max_results=6))
+                except Exception as exc:
+                    logger.warning("Error buscando en SoundCloud: %s", exc)
+
         # Persistir en catálogo local para poder referenciarlos por track_id y enriquecer semántica
         out: list[dict[str, Any]] = []
         for tr in results:
@@ -435,6 +454,22 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
             self._session_repo.save(s)
             return self.obtener_sesion_actual() or {}
 
+    def establecer_controles_mesa(self, controles: dict[str, object]) -> dict[str, Any]:
+        with self._lock:
+            sesion = self._require_active_session()
+            pista = self._track_repo.get_by_id(sesion.current_track_id) if sesion.current_track_id else None
+            perfil = pista.acoustic_profile if pista else None
+            controles_actualizados = dict(controles)
+            controles_actualizados["bpm"] = perfil.bpm if perfil and perfil.bpm > 0 else 120.0
+        self._audio_engine.establecer_controles_mesa(controles_actualizados)
+        return self.obtener_sesion_actual() or {}
+
+    def buscar_posicion(self, posicion_segundos: float) -> dict[str, Any]:
+        with self._lock:
+            self._require_active_session()
+        self._audio_engine.buscar_posicion(posicion_segundos)
+        return self.obtener_sesion_actual() or {}
+
     def establecer_fase_fiesta(self, phase: Optional[FaseFiesta], locked: bool = True) -> dict[str, Any]:
         with self._lock:
             s = self._require_active_session()
@@ -562,14 +597,23 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
                 wav_path, ready_track = self._ensure_track_ready(next_track, pinned=True)
             except Exception as exc:
                 logger.warning("Falló preparación de pista %s: %s. Buscando alternativa.", next_track.title, exc)
-                # RNF-04 / RF-019: marcar no disponible, quitar de cola y reintentar otra alternativa
+                alternativa = self._buscar_alternativa_sin_drm(next_track)
+                # RNF-04 / RF-019: reemplazar por la misma canción en otra fuente cuando sea posible.
                 next_track.availability = EstadoDisponibilidad.UNAVAILABLE
                 self._track_repo.save(next_track)
+                reemplazada = False
                 with self._lock:
                     if self._session and self._session.queue and self._session.queue[0].track_id == next_track.track_id:
-                        self._session.queue.pop(0)
+                        if alternativa is not None:
+                            self._session.queue[0].track_id = alternativa.track_id
+                            reemplazada = True
+                        else:
+                            self._session.queue.pop(0)
                         self._session_repo.save(self._session)
                     self._preparing_track_id = None
+                if reemplazada:
+                    self._prepare_next_worker(generation, urgent)
+                    return
                 if generation == self._prep_generation:
                     self._prepare_next_worker(generation, urgent)
                 return
@@ -740,7 +784,12 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
             wav_path = cached
             self._cache_manager.establecer_fijado(track.track_id, pinned)
         else:
-            source = self._youtube_source if track.source_type == TipoFuentePista.YOUTUBE else self._local_source
+            if track.source_type == TipoFuentePista.YOUTUBE:
+                source = self._youtube_source
+            elif track.source_type == TipoFuentePista.SOUNDCLOUD and self._soundcloud_source is not None:
+                source = self._soundcloud_source
+            else:
+                source = self._local_source
             wav_path = source.obtener_archivo_audio(track, self._cache_manager.obtener_directorio_cache())
             entry = self._cache_manager.registrar_archivo(track.track_id, wav_path, pinned=pinned)
             track.cache_entry = entry
@@ -752,6 +801,66 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
             self._track_repo.save(track)
 
         return wav_path, track
+
+    def _buscar_alternativa_sin_drm(self, pista: Pista) -> Optional[Pista]:
+        if pista.source_type != TipoFuentePista.YOUTUBE or self._soundcloud_source is None:
+            return None
+
+        consulta = f"{pista.artist} {pista.title} audio letra"
+        fuentes = (self._youtube_source, self._soundcloud_source)
+        tokens_objetivo = self._tokens_musicales(pista.title)
+        if not tokens_objetivo:
+            return None
+
+        for fuente in fuentes:
+            try:
+                candidatas = fuente.search(consulta, max_results=6)
+            except Exception as exc:
+                logger.warning("No se pudo buscar alternativa para '%s': %s", pista.title, exc)
+                continue
+            for candidata in candidatas:
+                if candidata.source_type == pista.source_type and candidata.external_id == pista.external_id:
+                    continue
+                if candidata.availability != EstadoDisponibilidad.MIXABLE:
+                    continue
+                tokens_resultado = self._tokens_musicales(f"{candidata.title} {candidata.artist}")
+                coincidencias = len(tokens_objetivo.intersection(tokens_resultado))
+                if coincidencias < max(1, (len(tokens_objetivo) + 1) // 2):
+                    continue
+                if pista.duration_seconds and candidata.duration_seconds:
+                    if abs(pista.duration_seconds - candidata.duration_seconds) > max(45, pista.duration_seconds * 0.3):
+                        continue
+                candidata.semantic_profile = self._analyzer.classify_semantics(
+                    candidata.title, candidata.artist, query_hint=consulta
+                )
+                self._track_repo.save(candidata)
+                return candidata
+        return None
+
+    def _intentar_preparar_alternativa_sin_drm(
+        self, pista: Pista, pinned: bool
+    ) -> Optional[tuple[str, Pista]]:
+        alternativa = self._buscar_alternativa_sin_drm(pista)
+        if alternativa is None:
+            return None
+        try:
+            return self._ensure_track_ready(alternativa, pinned=pinned)
+        except Exception as exc:
+            logger.warning("Falló la alternativa multi-fuente %s: %s", alternativa.title, exc)
+            alternativa.availability = EstadoDisponibilidad.UNAVAILABLE
+            self._track_repo.save(alternativa)
+            self._cache_manager.establecer_fijado(alternativa.track_id, False)
+            return None
+
+    @staticmethod
+    def _tokens_musicales(texto: str) -> set[str]:
+        normalizado = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii").lower()
+        excluidos = {"audio", "oficial", "official", "video", "letra", "lyrics", "remix", "de", "la", "el"}
+        return {
+            token
+            for token in re.findall(r"[a-z0-9]+", normalizado)
+            if len(token) > 2 and token not in excluidos
+        }
 
     def _set_offline(self, offline: bool) -> None:
         if self._session is None:

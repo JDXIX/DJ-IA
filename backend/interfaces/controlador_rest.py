@@ -14,7 +14,9 @@ from backend.application.puertos import (
 )
 from .dto import (
     AddQueueRequest,
+    BuscarPosicionRequest,
     ChangeContextRequest,
+    ControlesMesaRequest,
     PhaseRequest,
     ReorderQueueRequest,
     SavePresetRequest,
@@ -69,7 +71,7 @@ def create_rest_router(use_cases: ISessionUseCasePort) -> APIRouter:
     @router.get("/search")
     def buscar_catalogo(
         q: str = Query(..., min_length=1),
-        source: str = Query(default="all", pattern="^(all|youtube|local)$"),
+        source: str = Query(default="all", pattern="^(all|youtube|soundcloud|local)$"),
     ) -> dict[str, Any]:
         return {"results": use_cases.buscar_catalogo(q, source=source)}
 
@@ -126,6 +128,22 @@ def create_rest_router(use_cases: ISessionUseCasePort) -> APIRouter:
             return use_cases.establecer_volumen(req.volume, req.muted)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.patch("/player/mixer")
+    def establecer_controles_mesa(req: ControlesMesaRequest) -> dict[str, Any]:
+        try:
+            return use_cases.establecer_controles_mesa(req.model_dump(exclude_unset=True))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.patch("/player/seek")
+    def buscar_posicion(req: BuscarPosicionRequest) -> dict[str, Any]:
+        try:
+            return use_cases.buscar_posicion(req.posicion_segundos)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @router.patch("/session/phase")
     def establecer_fase_fiesta(req: PhaseRequest) -> dict[str, Any]:

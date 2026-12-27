@@ -24,6 +24,7 @@ import numpy as np
 import scipy.signal as sig
 import sounddevice as sd
 import soundfile as sf
+from pedalboard import Delay, LadderFilter, Pedalboard, Reverb
 
 from backend.application.puertos import IAudioEnginePort
 from backend.domain.entidades import PlanTransicion
@@ -35,6 +36,55 @@ logger = logging.getLogger("dj_ia.audio_engine")
 SAMPLE_RATE = 44100
 CHANNELS = 2
 BLOCK_SIZE = 2048
+
+
+class _RackEfectos:
+    def __init__(self) -> None:
+        self._filtro = LadderFilter(mode=LadderFilter.LPF12, cutoff_hz=20000.0, resonance=0.7)
+        self._retardo = Delay(delay_seconds=0.5, feedback=0.35, mix=0.0)
+        self._reverberacion = Reverb(wet_level=0.0, dry_level=1.0)
+        self._cadena = Pedalboard([self._filtro, self._retardo, self._reverberacion])
+        self._lock = threading.Lock()
+        self._controles: dict[str, object] = {
+            "filtro": "ninguno",
+            "corte_hz": 1000.0,
+            "resonancia": 0.7,
+            "eco": 0.0,
+            "reverb": 0.0,
+            "bpm": 120.0,
+        }
+
+    def configurar(self, controles: dict[str, object]) -> dict[str, object]:
+        with self._lock:
+            self._controles.update(controles)
+            filtro = str(self._controles["filtro"])
+            self._filtro.mode = (
+                LadderFilter.HPF24
+                if filtro == "pasa_altos"
+                else LadderFilter.LPF24
+                if filtro == "pasa_bajos"
+                else LadderFilter.LPF12
+            )
+            self._filtro.cutoff_hz = (
+                float(self._controles["corte_hz"]) if filtro != "ninguno" else 20000.0
+            )
+            self._filtro.resonance = float(self._controles["resonancia"])
+            bpm = max(40.0, min(240.0, float(self._controles["bpm"])))
+            self._retardo.delay_seconds = 60.0 / bpm
+            self._retardo.mix = float(self._controles["eco"]) * 0.45
+            nivel_reverb = float(self._controles["reverb"]) * 0.35
+            self._reverberacion.wet_level = nivel_reverb
+            self._reverberacion.dry_level = 1.0 - nivel_reverb * 0.5
+            return dict(self._controles)
+
+    def obtener_controles(self) -> dict[str, object]:
+        with self._lock:
+            return dict(self._controles)
+
+    def procesar(self, bloque: np.ndarray) -> np.ndarray:
+        with self._lock:
+            salida = self._cadena.process(bloque.T, sample_rate=SAMPLE_RATE, reset=False)
+        return salida.T.astype(np.float32, copy=False)
 
 
 class _ThreeBandSplitter:
@@ -128,11 +178,17 @@ class AdaptadorMotorAudio(IAudioEnginePort):
 
         self._lock = threading.RLock()
         self._lock_volumen = threading.RLock()
+        self._lock_mesa = threading.RLock()
         self._decks: dict[str, Optional[_DeckBuffer]] = {"A": None, "B": None}
         self._active_deck: str = "A"
         self._next_deck: Optional[str] = None
         self._pending_plan: Optional[PlanTransicion] = None
         self._echo = _EchoBuffer(delay_seconds=0.35, sr=SAMPLE_RATE)
+        self._rack_efectos = _RackEfectos()
+        self._eq_maestra = _ThreeBandSplitter()
+        self._ganancias_eq = {"bajos_db": 0.0, "medios_db": 0.0, "agudos_db": 0.0}
+        self._crossfader_manual: Optional[float] = None
+        self._fundido_busqueda_frames = 0
 
         self._playing: bool = False
         self._paused: bool = False
@@ -246,6 +302,34 @@ class AdaptadorMotorAudio(IAudioEnginePort):
             self._master_volume = max(0.0, min(1.0, float(volume)))
             self._muted = bool(muted)
 
+    def establecer_controles_mesa(self, controles: dict[str, object]) -> None:
+        datos = dict(controles)
+        tiene_crossfader = "crossfader" in datos
+        crossfader = datos.pop("crossfader", None)
+        with self._lock_mesa:
+            if tiene_crossfader:
+                self._crossfader_manual = (
+                    None if crossfader is None else max(0.0, min(1.0, float(crossfader)))
+                )
+            for banda in ("bajos_db", "medios_db", "agudos_db"):
+                if banda in datos:
+                    self._ganancias_eq[banda] = max(-12.0, min(12.0, float(datos[banda])))
+                    datos.pop(banda)
+        if datos:
+            self._rack_efectos.configurar(datos)
+
+    def buscar_posicion(self, posicion_segundos: float) -> float:
+        with self._lock:
+            activo = self._decks[self._active_deck]
+            if activo is None:
+                raise RuntimeError("No hay una pista activa para cambiar su posición.")
+            posicion = max(0.0, min(float(posicion_segundos), activo.duration_seconds))
+            activo.position = min(len(activo.samples), int(posicion * SAMPLE_RATE))
+            activo.jump_done = True
+            activo.eq.reset()
+            self._fundido_busqueda_frames = int(0.02 * SAMPLE_RATE)
+            return activo.position_seconds
+
     def desvanecer_y_detener(self, duration_seconds: float = 1.5) -> None:
         with self._lock:
             if not self._playing or self._headless:
@@ -261,6 +345,10 @@ class AdaptadorMotorAudio(IAudioEnginePort):
     def obtener_estado_reproduccion(self) -> dict[str, object]:
         with self._lock:
             active = self._decks[self._active_deck]
+            with self._lock_mesa:
+                controles = dict(self._ganancias_eq)
+                controles["crossfader"] = self._crossfader_manual
+            controles.update(self._rack_efectos.obtener_controles())
             return {
                 "active_deck": self._active_deck,
                 "playing": self._playing and not self._paused,
@@ -271,6 +359,7 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                 "master_volume": self._master_volume,
                 "muted": self._muted,
                 "next_preloaded": self._next_deck is not None and self._decks[self._next_deck] is not None,
+                "mixer_controls": controles,
             }
 
     def renderizar_bloque(self, frames: int) -> np.ndarray:
@@ -287,18 +376,27 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                 self._playing = False
                 return out
 
-            # Verificar punto de salida programado (cueOut en downbeat)
+            prefijo = np.zeros((0, CHANNELS), dtype=np.float32)
+            frames_render = frames
             if (
                 not self._in_transition
                 and self._next_deck is not None
                 and self._decks[self._next_deck] is not None
                 and self._pending_plan is not None
             ):
-                trigger_pos = self._pending_plan.out_point.position_seconds
-                remaining_sec = active.duration_seconds - active.position_seconds
-                if active.position_seconds >= trigger_pos or remaining_sec <= float(
-                    self._pending_plan.target_duration_seconds
-                ):
+                punto_salida = min(
+                    self._pending_plan.out_point.position_seconds,
+                    active.duration_seconds - float(self._pending_plan.target_duration_seconds),
+                )
+                fotograma_salida = max(0, int(round(punto_salida * SAMPLE_RATE)))
+                frames_hasta_salida = max(0, fotograma_salida - active.position)
+                if frames_hasta_salida < frames:
+                    if frames_hasta_salida:
+                        prefijo = (
+                            self._read_deck_frames_with_jump(active, frames_hasta_salida)
+                            * active.gain_linear
+                        )
+                    frames_render = frames - frames_hasta_salida
                     self._echo.reset()
                     self._in_transition = True
                     self._transition_total_frames = max(
@@ -306,8 +404,23 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                     )
                     self._transition_elapsed_frames = 0
 
+            with self._lock_mesa:
+                crossfader_manual = self._crossfader_manual
+            if (
+                not self._in_transition
+                and crossfader_manual is not None
+                and self._next_deck is not None
+                and self._decks[self._next_deck] is not None
+            ):
+                self._in_transition = True
+                self._transition_total_frames = max(
+                    SAMPLE_RATE,
+                    int((self._pending_plan.target_duration_seconds if self._pending_plan else 5) * SAMPLE_RATE),
+                )
+                self._transition_elapsed_frames = 0
+
             # Lectura con soporte de edición interna no destructiva (intro -> coro, RF-041)
-            chunk_a = self._read_deck_frames_with_jump(active, frames) * active.gain_linear
+            chunk_a = self._read_deck_frames_with_jump(active, frames_render) * active.gain_linear
 
             if self._in_transition and self._next_deck and self._decks[self._next_deck] is not None:
                 nxt = self._decks[self._next_deck]
@@ -320,14 +433,20 @@ class AdaptadorMotorAudio(IAudioEnginePort):
 
                 t_start = self._transition_elapsed_frames
                 t_total = max(1, self._transition_total_frames)
-                p = float(min(1.0, (t_start + frames * 0.5) / float(t_total)))
-                t_idx = np.arange(t_start, t_start + frames, dtype=np.float32)
-                progress = np.clip(t_idx / float(t_total), 0.0, 1.0)
+                with self._lock_mesa:
+                    crossfader = self._crossfader_manual
+                if crossfader is None:
+                    p = float(min(1.0, (t_start + frames_render * 0.5) / float(t_total)))
+                    t_idx = np.arange(t_start, t_start + frames_render, dtype=np.float32)
+                    progress = np.clip(t_idx / float(t_total), 0.0, 1.0)
+                else:
+                    p = crossfader
+                    progress = np.full(frames_render, p, dtype=np.float32)
 
                 # Leer Deck B (en vocal_blend los primeros compases mezclan capa percusiva sobre la voz de A)
-                chunk_b = self._read_deck_frames_with_jump(nxt, frames) * nxt.gain_linear
+                chunk_b = self._read_deck_frames_with_jump(nxt, frames_render) * nxt.gain_linear
                 if use_vocal_blend and nxt.percussive_intro is not None and p < 0.55:
-                    perc_end = min(len(nxt.percussive_intro), t_start + frames)
+                    perc_end = min(len(nxt.percussive_intro), t_start + frames_render)
                     perc_avail = max(0, perc_end - t_start)
                     if perc_avail > 0:
                         perc_seg = np.zeros_like(chunk_b)
@@ -368,8 +487,12 @@ class AdaptadorMotorAudio(IAudioEnginePort):
 
                 mixed = proc_a + proc_b
 
-                self._transition_elapsed_frames += frames
-                if self._transition_elapsed_frames >= self._transition_total_frames:
+                if crossfader is None:
+                    self._transition_elapsed_frames += frames_render
+                if (
+                    (crossfader is None and self._transition_elapsed_frames >= self._transition_total_frames)
+                    or (crossfader is not None and crossfader >= 1.0)
+                ):
                     old_deck = self._active_deck
                     self._active_deck = self._next_deck
                     self._decks[old_deck] = None
@@ -378,6 +501,8 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                     self._in_transition = False
                     self._echo.reset()
                     completed_change = (nxt.track_id, self._active_deck)
+                    with self._lock_mesa:
+                        self._crossfader_manual = None
             else:
                 mixed = chunk_a
                 if active.position >= len(active.samples):
@@ -393,22 +518,40 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                     else:
                         self._playing = False
 
+            if prefijo.size:
+                mixed = np.concatenate((prefijo, mixed), axis=0)
+
             # Fade-out de cierre de sesión (RF-061)
             if self._fadeout_total_frames > 0:
                 f_idx = np.arange(
-                    self._fadeout_elapsed_frames, self._fadeout_elapsed_frames + frames, dtype=np.float32
+                    self._fadeout_elapsed_frames, self._fadeout_elapsed_frames + len(mixed), dtype=np.float32
                 )
                 f_gain = np.clip(1.0 - (f_idx / float(self._fadeout_total_frames)), 0.0, 1.0)[:, None]
                 mixed = mixed * f_gain
-                self._fadeout_elapsed_frames += frames
+                self._fadeout_elapsed_frames += len(mixed)
                 if self._fadeout_elapsed_frames >= self._fadeout_total_frames:
                     self._playing = False
+
+            with self._lock_mesa:
+                ganancias_eq = dict(self._ganancias_eq)
+            bajos, medios, agudos = self._eq_maestra.split(mixed)
+            mixed = (
+                bajos * (10.0 ** (ganancias_eq["bajos_db"] / 20.0))
+                + medios * (10.0 ** (ganancias_eq["medios_db"] / 20.0))
+                + agudos * (10.0 ** (ganancias_eq["agudos_db"] / 20.0))
+            )
+            mixed = self._rack_efectos.procesar(mixed)
 
             with self._lock_volumen:
                 muted = self._muted
                 master_volume = self._master_volume
             vol = 0.0 if muted else master_volume
             out = np.tanh(mixed * vol).astype(np.float32)
+            if self._fundido_busqueda_frames > 0:
+                cantidad = min(len(out), self._fundido_busqueda_frames)
+                rampa = np.linspace(0.0, 1.0, cantidad, dtype=np.float32)[:, None]
+                out[:cantidad] *= rampa
+                self._fundido_busqueda_frames -= cantidad
 
         if completed_change is not None and self._on_track_changed is not None:
             tid, new_deck = completed_change

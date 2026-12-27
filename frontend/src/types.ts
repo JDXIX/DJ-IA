@@ -15,7 +15,7 @@ export interface ContextoMusicalDTO {
 
 export interface PistaDTO {
   track_id: string;
-  source_type: "YOUTUBE" | "LOCAL_FILE";
+  source_type: "YOUTUBE" | "SOUNDCLOUD" | "LOCAL_FILE";
   external_id: string;
   title: string;
   artist: string;
@@ -39,7 +39,7 @@ export interface ElementoColaDTO {
   title: string;
   artist: string;
   duration_seconds: number;
-  source_type: "YOUTUBE" | "LOCAL_FILE";
+  source_type: "YOUTUBE" | "SOUNDCLOUD" | "LOCAL_FILE";
   thumbnail_url: string;
 }
 
@@ -71,6 +71,20 @@ export interface EstadoReproduccionDTO {
   master_volume: number;
   muted: boolean;
   next_preloaded: boolean;
+  mixer_controls: ControlesMesaDTO;
+}
+
+export interface ControlesMesaDTO {
+  crossfader: number | null;
+  bajos_db: number;
+  medios_db: number;
+  agudos_db: number;
+  filtro: "ninguno" | "pasa_altos" | "pasa_bajos";
+  corte_hz: number;
+  resonancia: number;
+  eco: number;
+  reverb: number;
+  bpm: number;
 }
 
 export interface EstadoSesionDTO {

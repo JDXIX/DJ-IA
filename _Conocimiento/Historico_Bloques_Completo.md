@@ -4,6 +4,24 @@
 
 ---
 
+## B03 — Motor DJ Real: Mesa Colapsable, Pedalboard y Multi-Fuente
+- **Estado:** CERRADO — publicado en `main` con tag inmutable `b03-v1.2` *(verificado automáticamente; validación audible real diferida a `B08` por decisión del usuario)*
+- **Período:** 2026-12-26 a 2026-12-26
+- **Tag Git:** `b03-v1.2`
+- **Bitácora:** `Progreso/Bitacora/B03_Desarrollo_2026-12-26_005.md`
+- **Qué se pidió:** evaluar e integrar `Spotify Pedalboard` (filtros resonantes HPF/LPF, delay al BPM y reverb), sincronización de fase al fotograma de salida, mesa DJ colapsable con *seek* (`RF-063`) y resolución automática multi-fuente ante DRM (`RF-019`: YouTube + SoundCloud `scsearch:`).
+- **Qué se hizo:**
+  - Integración de `pedalboard 0.9.26` en CPU (`_RackEfectos` con `LadderFilter`, `Delay` al BPM y `Reverb`), EQ maestra de 3 bandas, crossfader manual con preservación ante ajustes parciales, sincronización al fotograma de salida y *seek* con rampa anti-clic (`20 ms`) en `backend/infrastructure/adaptador_motor_audio.py`.
+  - Nuevos endpoints `PATCH /api/player/mixer` y `PATCH /api/player/seek`, mesa DJ colapsable y slider de posición en `frontend/src/App.tsx`.
+  - Multi-fuente `TipoFuentePista.SOUNDCLOUD`, `AdaptadorSoundCloud` (`scsearch:` vía `yt-dlp`) y respaldo automático con filtro de coincidencia musical en `backend/application/casos_uso.py`.
+  - Suite `pytest` ampliada a `13/13 PASSED` y `npm.cmd run build` en `0` errores; auditoría AST limpia (0 imports externos en `backend/domain/`, 0 identificadores no-ASCII, 0 fugas de rutas locales).
+- **Decisiones clave:** `DEC-018` (ver `_Conocimiento/Registro_Decisiones.md`).
+- **Advertencias / deuda conocida para `B04`–`B08`:**
+  - Validación audible real en parlantes y descargas reales en SoundCloud diferidas a `B08` por decisión del usuario.
+  - Revisión de compatibilidad de licencia `GPL-3.0` de `Spotify Pedalboard` pendiente antes de distribuir una release pública.
+
+---
+
 ## B02 — Fluidez, Rendimiento y Código 100 % Español Latino
 - **Estado:** CERRADO — publicado en `main` con tag inmutable `b02-v1.1` *(verificado automáticamente; validación audible real diferida a `B08` por decisión del usuario)*
 - **Período:** 2026-12-26 a 2026-12-26

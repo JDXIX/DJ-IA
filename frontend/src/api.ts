@@ -1,6 +1,7 @@
 import type {
   RitmoCambio,
   ContextoMusicalDTO,
+  ControlesMesaDTO,
   FaseFiesta,
   PreajusteDTO,
   OrigenElementoCola,
@@ -48,7 +49,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  buscar: (query: string, source: "all" | "youtube" | "local" = "all") =>
+  buscar: (query: string, source: "all" | "youtube" | "soundcloud" | "local" = "all") =>
     solicitar<{ results: PistaDTO[] }>(
       `/api/search?q=${encodeURIComponent(query)}&source=${source}`
     ),
@@ -99,6 +100,18 @@ export const api = {
     solicitar<EstadoSesionDTO>("/api/player/volume", {
       method: "PATCH",
       body: JSON.stringify({ volume, muted }),
+    }),
+
+  establecerControlesMesa: (controles: Partial<ControlesMesaDTO>) =>
+    solicitar<EstadoSesionDTO>("/api/player/mixer", {
+      method: "PATCH",
+      body: JSON.stringify(controles),
+    }),
+
+  buscarPosicionPista: (posicionSegundos: number) =>
+    solicitar<EstadoSesionDTO>("/api/player/seek", {
+      method: "PATCH",
+      body: JSON.stringify({ posicion_segundos: posicionSegundos }),
     }),
 
   finalizar: () =>

@@ -253,6 +253,14 @@ class IAudioEnginePort(ABC):
         ...
 
     @abstractmethod
+    def establecer_controles_mesa(self, controles: dict[str, object]) -> None:
+        ...
+
+    @abstractmethod
+    def buscar_posicion(self, posicion_segundos: float) -> float:
+        ...
+
+    @abstractmethod
     def desvanecer_y_detener(self, duration_seconds: float = 1.5) -> None:
         ...
 

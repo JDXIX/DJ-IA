@@ -5,6 +5,7 @@ from collections.abc import Sequence
 import os
 import pathlib
 import subprocess
+import hashlib
 from uuid import uuid4
 
 import yt_dlp
@@ -62,6 +63,15 @@ class AdaptadorYouTube(IMediaSourcePort):
         return dl_opts
 
     def search(self, query: str, max_results: int = 8) -> list[Pista]:
+        return self._buscar(query, max_results, TipoFuentePista.YOUTUBE, "ytsearch")
+
+    def _buscar(
+        self,
+        query: str,
+        max_results: int,
+        tipo_fuente: TipoFuentePista,
+        prefijo_busqueda: str,
+    ) -> list[Pista]:
         opts = {
             "quiet": True,
             "no_warnings": True,
@@ -69,7 +79,7 @@ class AdaptadorYouTube(IMediaSourcePort):
             "skip_download": True,
         }
         with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(f"ytsearch{max_results}:{query}", download=False)
+            info = ydl.extract_info(f"{prefijo_busqueda}{max_results}:{query}", download=False)
             entries = info.get("entries", []) if info else []
 
         tracks: list[Pista] = []
@@ -77,8 +87,23 @@ class AdaptadorYouTube(IMediaSourcePort):
             if not entry:
                 continue
             vid = entry.get("id")
+            external_id = (
+                entry.get("webpage_url") or entry.get("url") or vid
+                if tipo_fuente == TipoFuentePista.SOUNDCLOUD
+                else vid
+            )
             title = (entry.get("title") or "Sin título").strip()
-            artist = (entry.get("channel") or entry.get("uploader") or "YouTube").strip()
+            user = entry.get("user")
+            artista_soundcloud = user.get("username") if isinstance(user, dict) else None
+            fuente_predeterminada = (
+                "SoundCloud" if tipo_fuente == TipoFuentePista.SOUNDCLOUD else "YouTube"
+            )
+            artist = (
+                entry.get("channel")
+                or entry.get("uploader")
+                or artista_soundcloud
+                or fuente_predeterminada
+            ).strip()
             dur = int(entry.get("duration") or 0)
             is_live = bool(entry.get("is_live") or entry.get("live_status") == "is_live")
             thumb = ""
@@ -88,7 +113,7 @@ class AdaptadorYouTube(IMediaSourcePort):
             elif entry.get("thumbnail"):
                 thumb = str(entry["thumbnail"])
 
-            if not vid:
+            if not external_id:
                 availability = EstadoDisponibilidad.UNAVAILABLE
             elif is_live:
                 availability = EstadoDisponibilidad.PLAYABLE_ONLY
@@ -98,8 +123,8 @@ class AdaptadorYouTube(IMediaSourcePort):
             tracks.append(
                 Pista(
                     track_id=uuid4(),
-                    source_type=TipoFuentePista.YOUTUBE,
-                    external_id=str(vid),
+                    source_type=tipo_fuente,
+                    external_id=str(external_id),
                     title=title,
                     artist=artist,
                     duration_seconds=dur,
@@ -111,12 +136,19 @@ class AdaptadorYouTube(IMediaSourcePort):
 
     def obtener_archivo_audio(self, track: Pista, target_dir: str) -> str:
         os.makedirs(target_dir, exist_ok=True)
-        url = f"https://www.youtube.com/watch?v={track.external_id}"
-        raw_base = os.path.join(target_dir, f"yt_{track.external_id}_raw")
-        final_wav = os.path.join(target_dir, f"yt_{track.external_id}_44k.wav")
+        if track.source_type == TipoFuentePista.SOUNDCLOUD:
+            if not track.external_id.startswith("https://soundcloud.com/"):
+                raise RuntimeError("La pista de SoundCloud no tiene una URL compatible para obtener audio.")
+            url = track.external_id
+            id_archivo = hashlib.sha256(track.external_id.encode("utf-8")).hexdigest()[:16]
+            prefijo_archivo = f"sc_{id_archivo}"
+        else:
+            url = f"https://www.youtube.com/watch?v={track.external_id}"
+            prefijo_archivo = f"yt_{track.external_id}"
+        raw_base = os.path.join(target_dir, f"{prefijo_archivo}_raw")
+        final_wav = os.path.join(target_dir, f"{prefijo_archivo}_44k.wav")
         if os.path.isfile(final_wav):
             return final_wav
-
         # Intento con clientes configurados (por defecto ['mweb', 'web_embedded'])
         # + reintento multi-cliente oficial de yt-dlp para evitar HTTP 403
         perfiles_base: list[list[str]] = [
@@ -145,7 +177,7 @@ class AdaptadorYouTube(IMediaSourcePort):
                 if "drm" in str(exc).lower():
                     drm_blocked = True
                 for leftover in os.listdir(target_dir):
-                    if leftover.startswith(f"yt_{track.external_id}_raw"):
+                    if leftover.startswith(f"{prefijo_archivo}_raw"):
                         try:
                             os.remove(os.path.join(target_dir, leftover))
                         except OSError:
@@ -192,3 +224,8 @@ class AdaptadorYouTube(IMediaSourcePort):
                     pass
 
         return final_wav
+
+
+class AdaptadorSoundCloud(AdaptadorYouTube):
+    def search(self, query: str, max_results: int = 8) -> list[Pista]:
+        return self._buscar(query, max_results, TipoFuentePista.SOUNDCLOUD, "scsearch")

@@ -1,10 +1,10 @@
 # DJ IA — Resumen Global (Espejo para Proyecto de ChatGPT)
 
 **Última actualización:** 2026-12-26  
-**Versión publicada en GitHub:** `v1.1` (rama `main`, tag `b02-v1.1`)  
+**Versión publicada en GitHub:** `v1.2` (rama `main`, tag `b03-v1.2`)  
 **Repositorio:** `https://github.com/JDXIX/DJ-IA`  
-**Bloque recién cerrado:** `B02` — Fluidez, Rendimiento y Código 100 % Español Latino (tag inmutable `b02-v1.1` en `main`)  
-**Siguiente bloque:** `B03` — Motor DJ Real: Mesa Colapsable, Pedalboard y Multi-Fuente
+**Bloque recién cerrado:** `B03` — Motor DJ Real: Mesa Colapsable, Pedalboard y Multi-Fuente (tag inmutable `b03-v1.2` en `main`)  
+**Siguiente bloque:** `B04` — Mezclas Creativas: FX, Loops, Sampler y Stems
 
 ---
 
@@ -31,15 +31,15 @@
 ---
 
 ## 3. Estado actual real (Hechos confirmados vs. Pendientes)
-- **Implementado y verificado automáticamente (`B01` + `B02`):**
-  - Backend DDD + Clean Architecture 4 capas en Python 3.11 + FastAPI + SQLite ACID + motor de audio doble deck (`sounddevice` + `FFmpeg 9.1` con `librubberband`) + analizador (`librosa`, `scipy`, `pyloudnorm` a `-14 LUFS`, Rueda de Camelot, secciones/drop).
-  - Mejoras de `B02`: `extractor_args` configurables (`['mweb', 'web_embedded']`) en `AdaptadorYouTube`, descarga/análisis inicial fuera del lock de sesión y `_lock_volumen` independiente (`DEC-017`), precalentamiento JIT de `librosa`/`numba` en hilo secundario, y refactor de los 14 módulos del backend y clases principales a español latino ASCII limpio (`DEC-016`).
-  - Frontend React + TypeScript + Vite (`frontend/dist/`, 0 errores) con alertas de confirmación (`RN-05`), fases de reunión, favoritos (`RF-011`), historial (`RF-056`) y recuperación tras recarga (`RF-062`).
-  - Lanzadores portables ASCII (`instalar_dj_ia.ps1`, `iniciar_dj_ia.ps1`) y suite `pytest` (`10/10 PASSED`, incluyendo aislamiento AST de `backend/domain/`).
-- **Pendiente de implementar (`B03`–`B07`) y validar en vivo (`B08`):**
-  - `B03`: `Spotify Pedalboard` (EQ 3 bandas, filtros resonantes, Echo-Out/Reverb al BPM), sincronización de fase al sample, mesa DJ colapsable con *seek* (`RF-063`) y resolución multi-fuente anti-DRM (`RF-019`).
-  - `B04`–`B07`: mezclas creativas (loops, sampler/pads, stems), inteligencia musical avanzada, UI Pro y planificador de eventos.
-  - `B08`: validación audible integral en parlantes reales (diferida a `B08` por decisión del usuario para probar el sistema completo).
+- **Implementado y verificado automáticamente (`B01`–`B03`):**
+  - Backend DDD + Clean Architecture 4 capas en Python 3.11 + FastAPI + SQLite ACID + motor de audio doble deck (`sounddevice` + `FFmpeg 9.1` con `librubberband` + `Spotify Pedalboard 0.9.26`) + analizador (`librosa`, `scipy`, `pyloudnorm` a `-14 LUFS`, Rueda de Camelot, secciones/drop).
+  - Mejoras de `B02`: `extractor_args` configurables (`['mweb', 'web_embedded']`), desacople de locks (`DEC-017`), precalentamiento JIT en hilo secundario y código/módulos en español latino ASCII limpio (`DEC-016`).
+  - Mejoras de `B03`: filtros resonantes HPF/LPF, delay al BPM y reverb con `Pedalboard` (`DEC-018`), EQ maestra 3 bandas, crossfader manual, sincronización al fotograma de salida, *seek* con rampa anti-clic, mesa DJ virtual colapsable (`RF-063`) y respaldo multi-fuente con SoundCloud `scsearch:` (`RF-019`).
+  - Frontend React + TypeScript + Vite (`frontend/dist/`, 0 errores) y suite `pytest` (`13/13 PASSED`, incluyendo aislamiento AST de `backend/domain/`).
+- **Pendiente de implementar (`B04`–`B07`) y validar en vivo (`B08`):**
+  - `B04`: loops/loop-roll de *buildup*, sampler/pads de efectos de sonido, cortes limpios al coro/hook y stems escalables (`HPSS` mejorado + plug-in opcional `demucs`).
+  - `B05`–`B07`: inteligencia musical avanzada, UI Pro y planificador de eventos.
+  - `B08`: validación audible integral en parlantes reales (diferida a `B08` por decisión del usuario) y revisión de licencia `GPL-3.0` de `Pedalboard` antes de distribuir.
 
 ---
 

@@ -1,0 +1,12 @@
+DJ IA - Notas de Release Bloque B03 (v1.2)
+
+Resumen de mejoras del motor DJ real, mesa colapsable y respaldo multi-fuente (rama main, tag b03-v1.2):
+
+- Integracion de Spotify Pedalboard 0.9.26 en CPU (Python 3.11 Windows) para filtros resonantes pasa altos y pasa bajos (LadderFilter), eco sincronizado al BPM (Delay) y reverberacion (Reverb) con estado continuo.
+- Sincronizacion del inicio de transicion al fotograma exacto del punto de salida del plan, ecualizador maestro de 3 bandas, crossfader manual con preservacion de estado ante ajustes parciales y busqueda de posicion (seek) con rampa corta anti-clic.
+- Nuevos endpoints REST para controles de mesa y seek manteniendo intactos los contratos existentes, y mesa DJ virtual plegable en React con selector de fuente (Todas, YouTube, SoundCloud y biblioteca local).
+- Soporte multi-fuente con SoundCloud (scsearch via yt-dlp) y respaldo automatico con filtro de coincidencia musical cuando una pista de YouTube falla o presenta DRM.
+- Suite de pruebas automatizadas ampliada a 13 de 13 pruebas aprobadas en pytest (incluyendo aislamiento de dominio, mesa DJ, preservacion de crossfader, seek, SoundCloud y fallback multi-fuente) y compilacion de produccion del frontend sin errores.
+- Notas pendientes registradas: la validacion audible integral en parlantes reales y descargas reales de SoundCloud queda diferida a B08 por decision del usuario, y queda registrada la auditoria de licencia GPL-3.0 de Pedalboard antes de distribuir (DEC-018).
+
+Siguiente bloque planificado (B04): loops y loop-roll de buildup antes del drop, sampler y pads de efectos de sonido, cortes limpios al coro o hook y separacion de stems escalable.

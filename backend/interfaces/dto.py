@@ -1,7 +1,7 @@
 """Capa Interfaces: DTOs Pydantic v2 (traducción estricta JSON <-> Application Commands/Queries)."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -53,6 +53,22 @@ class ChangeContextRequest(BaseModel):
 class VolumeRequest(BaseModel):
     volume: float = Field(..., ge=0.0, le=1.0)
     muted: Optional[bool] = None
+
+
+class ControlesMesaRequest(BaseModel):
+    crossfader: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    bajos_db: Optional[float] = Field(default=None, ge=-12.0, le=12.0)
+    medios_db: Optional[float] = Field(default=None, ge=-12.0, le=12.0)
+    agudos_db: Optional[float] = Field(default=None, ge=-12.0, le=12.0)
+    filtro: Optional[Literal["ninguno", "pasa_altos", "pasa_bajos"]] = None
+    corte_hz: Optional[float] = Field(default=None, ge=20.0, le=20000.0)
+    resonancia: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    eco: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    reverb: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+
+
+class BuscarPosicionRequest(BaseModel):
+    posicion_segundos: float = Field(..., ge=0.0)
 
 
 class PhaseRequest(BaseModel):

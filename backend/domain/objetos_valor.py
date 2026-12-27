@@ -60,6 +60,7 @@ class RitmoCambio(str, Enum):
 
 class TipoFuentePista(str, Enum):
     YOUTUBE = "YOUTUBE"
+    SOUNDCLOUD = "SOUNDCLOUD"
     LOCAL_FILE = "LOCAL_FILE"
 
 

@@ -1,7 +1,7 @@
 # DJ IA — Registro Global de Decisiones Técnicas (`DEC-NNN`)
 
 > Numeración única y correlativa para todo el proyecto (nunca se reinicia). Permite rastrear desde cualquier bloque futuro por qué se tomó una decisión en bloques anteriores.
-> **Próximo consecutivo:** `DEC-018`
+> **Próximo consecutivo:** `DEC-019`
 
 ---
 
@@ -106,3 +106,9 @@
 - **Contexto:** La primera reproducción podía esperar la compilación JIT de `librosa`/`numba`, y controles rápidos como volumen podían quedar detrás de locks usados por descarga, preparación o render DSP.
 - **Decisión:** Ejecutar el calentamiento acústico JIT en un hilo secundario al crear la aplicación y separar el estado de volumen de los locks principales del motor y del orquestador. Mantener descarga/análisis inicial fuera del lock de sesión.
 - **Justificación:** Preserva CPU única y continuidad de audio, reduce el delay percibido en volumen/UI y evita que operaciones de red o análisis congelen controles rápidos sin introducir servicios ni dependencias externas.
+
+### [DEC-018] Pedalboard GPL-3.0 y Fuente SoundCloud mediante yt-dlp
+- **Bloque:** `B03` | **Fecha:** 2026-12-26 | **Estado:** Aprobada por el usuario; auditoría de licencia pendiente
+- **Contexto:** B03 requiere filtros y efectos de audio maduros y un respaldo multi-fuente cuando YouTube no permita procesar una pista.
+- **Decisión:** Integrar `Spotify Pedalboard` en CPU para filtros resonantes y efectos de retardo/reverberación, y reutilizar `yt-dlp` para buscar y obtener audio de SoundCloud como alternativa. Mantener el dominio sin dependencias externas.
+- **Justificación:** Reutiliza herramientas existentes y una librería open-source con soporte Windows, manteniendo el camino de audio local. Pedalboard declara licencia GPL-3.0; la compatibilidad con la licencia y distribución de DJ IA queda pendiente de auditoría antes de publicar una release.

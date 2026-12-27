@@ -43,6 +43,7 @@ from backend.domain.objetos_valor import (
 from backend.infrastructure.adaptador_analizador_audio import AdaptadorAnalizadorAudio
 from backend.infrastructure.adaptador_motor_audio import AdaptadorMotorAudio, SAMPLE_RATE
 from backend.infrastructure.adaptador_gestor_cache import AdaptadorGestorCache
+from backend.application.casos_uso import OrquestadorSesionDJ
 from backend.infrastructure.repositorio_sqlite import RepositorioSQLite
 from backend.main import create_app
 
@@ -209,6 +210,38 @@ def test_dsp_engine_bass_swap_hpf_echo_and_vocal_blend(tmp_path: pathlib.Path):
     assert engine.obtener_estado_reproduccion()["active_deck"] == "B"
 
 
+def test_mesa_dj_controles_y_seek_con_limites(tmp_path: pathlib.Path):
+    ruta_audio = _make_club_wav(tmp_path / "mesa.wav", duration_s=4.0)
+    motor = AdaptadorMotorAudio(headless=True)
+    motor.iniciar_pista("A", ruta_audio, uuid4(), gain_db=0.0)
+
+    motor.establecer_controles_mesa({
+        "crossfader": 1.5,
+        "bajos_db": 14.0,
+        "medios_db": -14.0,
+        "filtro": "pasa_bajos",
+        "corte_hz": 800.0,
+        "eco": 0.4,
+        "reverb": 0.2,
+    })
+    controles = motor.obtener_estado_reproduccion()["mixer_controls"]
+    assert controles["crossfader"] == 1.0
+    assert controles["bajos_db"] == 12.0
+    assert controles["medios_db"] == -12.0
+    assert controles["filtro"] == "pasa_bajos"
+    assert controles["eco"] == 0.4
+    assert controles["reverb"] == 0.2
+
+    # Ajustar EQ o FX sin enviar crossfader debe preservar el crossfader actual
+    motor.establecer_controles_mesa({"bajos_db": 3.0})
+    controles_actualizados = motor.obtener_estado_reproduccion()["mixer_controls"]
+    assert controles_actualizados["bajos_db"] == 3.0
+    assert controles_actualizados["crossfader"] == 1.0
+
+    assert motor.buscar_posicion(-3.0) == 0.0
+    assert motor.buscar_posicion(20.0) == pytest.approx(4.0, abs=1 / SAMPLE_RATE)
+
+
 def test_sqlite_presets_history_and_cache_lru(tmp_path: pathlib.Path):
     db_path = str(tmp_path / "dj_ia.db")
     cache_dir = str(tmp_path / "cache")
@@ -316,6 +349,127 @@ def test_youtube_adapter_extractor_args_y_manejo_errores(monkeypatch: pytest.Mon
         adapter.obtener_archivo_audio(pista, str(tmp_path))
 
     assert intentos[0] == {"youtube": {"player_client": ["mweb", "web_embedded"]}}
+
+
+def test_adaptador_soundcloud_busca_url_y_rechaza_url_no_compatible(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+):
+    from backend.infrastructure.adaptador_youtube import AdaptadorSoundCloud
+
+    consultas: list[str] = []
+
+    class _YoutubeDLFalso:
+        def __init__(self, opciones: dict[str, object]) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, tipo_error, error, traza):
+            return False
+
+        def extract_info(self, consulta: str, download: bool = False) -> dict[str, object]:
+            consultas.append(consulta)
+            return {
+                "entries": [{
+                    "id": "pista-1",
+                    "webpage_url": "https://soundcloud.com/artista/tema",
+                    "title": "Tema de prueba",
+                    "user": {"username": "Artista"},
+                    "duration": 180,
+                }]
+            }
+
+    monkeypatch.setattr("backend.infrastructure.adaptador_youtube.yt_dlp.YoutubeDL", _YoutubeDLFalso)
+    adaptador = AdaptadorSoundCloud(ffmpeg_path="ffmpeg")
+    resultados = adaptador.search("tema de prueba", max_results=3)
+
+    assert consultas == ["scsearch3:tema de prueba"]
+    assert len(resultados) == 1
+    assert resultados[0].source_type == TipoFuentePista.SOUNDCLOUD
+    assert resultados[0].external_id == "https://soundcloud.com/artista/tema"
+    assert resultados[0].artist == "Artista"
+
+    pista_incompatible = Pista(
+        uuid4(),
+        TipoFuentePista.SOUNDCLOUD,
+        "https://youtube.com/watch?v=abc",
+        "Pista no compatible",
+        "Artista",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+    )
+    with pytest.raises(RuntimeError, match="URL compatible"):
+        adaptador.obtener_archivo_audio(pista_incompatible, str(tmp_path))
+
+
+def test_fallback_multi_fuente_solo_acepta_coincidencia_musical(monkeypatch: pytest.MonkeyPatch):
+    class _FuenteFalsa:
+        def __init__(self, pistas: list[Pista]) -> None:
+            self.pistas = pistas
+
+        def search(self, consulta: str, max_results: int = 6) -> list[Pista]:
+            return self.pistas
+
+    class _RepositorioFalso:
+        def __init__(self) -> None:
+            self.guardadas: list[Pista] = []
+
+        def save(self, pista: Pista) -> None:
+            self.guardadas.append(pista)
+
+    class _AnalizadorFalso:
+        def classify_semantics(self, titulo: str, artista: str, query_hint: str) -> PerfilSemantico:
+            return PerfilSemantico((), ())
+
+    original = Pista(
+        uuid4(),
+        TipoFuentePista.YOUTUBE,
+        "video-original",
+        "Tema Original",
+        "Artista Prueba",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+    )
+    coincidencia = Pista(
+        uuid4(),
+        TipoFuentePista.SOUNDCLOUD,
+        "https://soundcloud.com/artista/tema-original",
+        "Tema Original",
+        "Artista Prueba",
+        184,
+        EstadoDisponibilidad.MIXABLE,
+    )
+    orquestador = OrquestadorSesionDJ.__new__(OrquestadorSesionDJ)
+    orquestador._youtube_source = _FuenteFalsa([])
+    orquestador._soundcloud_source = _FuenteFalsa([coincidencia])
+    orquestador._track_repo = _RepositorioFalso()
+    orquestador._analyzer = _AnalizadorFalso()
+    monkeypatch.setattr(
+        orquestador,
+        "_ensure_track_ready",
+        lambda pista, pinned: ("audio-alternativo.wav", pista),
+    )
+
+    preparada = orquestador._intentar_preparar_alternativa_sin_drm(original, pinned=True)
+    assert preparada is not None
+    assert preparada[0] == "audio-alternativo.wav"
+    assert preparada[1].source_type == TipoFuentePista.SOUNDCLOUD
+    assert preparada[1].semantic_profile == PerfilSemantico((), ())
+
+    orquestador._soundcloud_source = _FuenteFalsa([
+        Pista(
+            uuid4(),
+            TipoFuentePista.SOUNDCLOUD,
+            "https://soundcloud.com/otro/no-relacionado",
+            "Cancion Distinta",
+            "Otro Artista",
+            180,
+            EstadoDisponibilidad.MIXABLE,
+        )
+    ])
+    assert orquestador._buscar_alternativa_sin_drm(original) is None
 
 
 def test_volumen_no_bloqueado_por_lock_principal_del_motor():

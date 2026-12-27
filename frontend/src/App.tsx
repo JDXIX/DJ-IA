@@ -4,6 +4,7 @@ import type {
   RitmoCambio,
   NivelIntensidad,
   ContextoMusicalDTO,
+  ControlesMesaDTO,
   FaseFiesta,
   PreajusteDTO,
   OrigenElementoCola,
@@ -67,6 +68,12 @@ function etiquetaDisponibilidad(av: PistaDTO["availability"]): { text: string; o
   return { text: "No disponible", ok: false };
 }
 
+function etiquetaFuentePista(fuente: PistaDTO["source_type"]): string {
+  if (fuente === "YOUTUBE") return "YouTube";
+  if (fuente === "SOUNDCLOUD") return "SoundCloud";
+  return "Biblioteca local";
+}
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
   const [session, setSession] = useState<EstadoSesionDTO | null>(null);
@@ -95,6 +102,7 @@ export default function App() {
 
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
+  const [fuenteBusqueda, setFuenteBusqueda] = useState<"all" | "youtube" | "soundcloud" | "local">("all");
   const [searchResults, setSearchResults] = useState<PistaDTO[]>([]);
   const [searching, setSearching] = useState(false);
 
@@ -103,6 +111,22 @@ export default function App() {
   const [livePace, setLivePace] = useState<RitmoCambio>("GRADUAL");
   const [localVol, setLocalVol] = useState<number | null>(null);
   const volTimerRef = useRef<number | null>(null);
+  const [mesaAbierta, setMesaAbierta] = useState(false);
+  const [controlesMesa, setControlesMesa] = useState<ControlesMesaDTO>({
+    crossfader: null,
+    bajos_db: 0,
+    medios_db: 0,
+    agudos_db: 0,
+    filtro: "ninguno",
+    corte_hz: 1000,
+    resonancia: 0.7,
+    eco: 0,
+    reverb: 0,
+    bpm: 120,
+  });
+  const [valorPosicionPista, setValorPosicionPista] = useState(0);
+  const busquedaActivaRef = useRef(false);
+  const temporizadorMesaRef = useRef<number | null>(null);
 
   const [modal, setModal] = useState<ConfirmModalState | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -125,6 +149,19 @@ export default function App() {
     api.listarPreajustes().then((r) => setPresets(r.presets)).catch(() => {});
     api.listarHistorial().then((r) => setHistory(r.history)).catch(() => {});
   }
+
+  useEffect(() => {
+    if (!busquedaActivaRef.current && session?.playback) {
+      setValorPosicionPista(session.playback.position_seconds);
+    }
+  }, [session?.playback?.position_seconds]);
+
+  useEffect(() => {
+    if (session?.playback?.mixer_controls) {
+      setControlesMesa(session.playback.mixer_controls);
+    }
+    busquedaActivaRef.current = false;
+  }, [session?.session_id]);
 
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
@@ -243,13 +280,26 @@ export default function App() {
     setError("");
     setSearching(true);
     try {
-      const res = await api.buscar(searchQuery.trim(), "all");
+      const res = await api.buscar(searchQuery.trim(), fuenteBusqueda);
       setSearchResults(res.results);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setSearching(false);
     }
+  }
+
+  function actualizarControlesMesa(cambios: Partial<ControlesMesaDTO>) {
+    setControlesMesa((actuales) => ({ ...actuales, ...cambios }));
+    if (temporizadorMesaRef.current) window.clearTimeout(temporizadorMesaRef.current);
+    temporizadorMesaRef.current = window.setTimeout(() => {
+      api.establecerControlesMesa(cambios).then(setSession).catch((e) => setError((e as Error).message));
+    }, 80);
+  }
+
+  function aplicarPosicionPista() {
+    busquedaActivaRef.current = false;
+    api.buscarPosicionPista(valorPosicionPista).then(setSession).catch((e) => setError((e as Error).message));
   }
 
   async function manejarInicioSorprendente() {
@@ -640,8 +690,14 @@ export default function App() {
       {/* ==================== PANTALLA 3: PRIMERA CANCIÓN ==================== */}
       {screen === "first_track" && (
         <div className="card">
-          <h2>Elige la primera canción (YouTube o respaldo local)</h2>
+          <h2>Elige la primera canción</h2>
           <div className="row" style={{ marginBottom: 16 }}>
+            <select className="input" value={fuenteBusqueda} onChange={(e) => setFuenteBusqueda(e.target.value as typeof fuenteBusqueda)}>
+              <option value="all">Todas las fuentes</option>
+              <option value="youtube">YouTube</option>
+              <option value="soundcloud">SoundCloud</option>
+              <option value="local">Biblioteca local</option>
+            </select>
             <input
               className="input"
               placeholder="Busca por nombre, artista, remix o cántico..."
@@ -666,7 +722,7 @@ export default function App() {
                   <div>
                     <strong>{tr.title}</strong>
                     <div style={{ fontSize: 13, color: "var(--muted)" }}>
-                      {tr.artist} · {formatearTiempo(tr.duration_seconds)} · {tr.source_type === "YOUTUBE" ? "YouTube" : "Local"}
+                      {tr.artist} · {formatearTiempo(tr.duration_seconds)} · {etiquetaFuentePista(tr.source_type)}
                     </div>
                     <span className={`badge ${av.ok ? "badge-ok" : "badge-warn"}`}>{av.text}</span>
                   </div>
@@ -734,7 +790,7 @@ export default function App() {
                       <div>
                         <strong style={{ fontSize: 18 }}>{session.current_track.title}</strong>
                         <div style={{ color: "var(--muted)", marginTop: 4 }}>
-                          {session.current_track.artist} · {session.current_track.source_type === "YOUTUBE" ? "YouTube" : "Local"}
+                          {session.current_track.artist} · {etiquetaFuentePista(session.current_track.source_type)}
                         </div>
                         <div className="row" style={{ marginTop: 6 }}>
                           {session.current_track.bpm && (
@@ -753,8 +809,26 @@ export default function App() {
                     <div className="progress-track">
                       <div className="progress-fill" style={{ width: `${pct}%` }} />
                     </div>
+                    <div className="row control-posicion">
+                      <input
+                        type="range"
+                        aria-label="Buscar posición de la pista"
+                        min={0}
+                        max={playback?.duration_seconds ?? session.current_track.duration_seconds}
+                        step={0.1}
+                        value={Math.min(
+                          valorPosicionPista,
+                          playback?.duration_seconds ?? session.current_track.duration_seconds
+                        )}
+                        onPointerDown={() => { busquedaActivaRef.current = true; }}
+                        onChange={(e) => setValorPosicionPista(Number(e.target.value))}
+                        onPointerUp={aplicarPosicionPista}
+                        onKeyUp={aplicarPosicionPista}
+                      />
+                      <button className="btn btn-sm" onClick={aplicarPosicionPista}>Ir</button>
+                    </div>
                     <div className="meta-row">
-                      <span>{formatearTiempo(playback?.position_seconds ?? 0)}</span>
+                      <span>{formatearTiempo(valorPosicionPista)}</span>
                       <span>{formatearTiempo(playback?.duration_seconds ?? session.current_track.duration_seconds)}</span>
                     </div>
                   </>
@@ -809,6 +883,109 @@ export default function App() {
                     />
                   </div>
                 </div>
+              </div>
+
+              <div className="card">
+                <button
+                  className="btn"
+                  aria-expanded={mesaAbierta}
+                  onClick={() => setMesaAbierta((abierta) => !abierta)}
+                >
+                  {mesaAbierta ? "Ocultar mesa DJ" : "Ver mesa DJ"}
+                </button>
+                {mesaAbierta && (
+                  <div className="mesa-dj">
+                    <h3>Mesa de mezcla en vivo</h3>
+                    <div className="control-mezcla">
+                      <label htmlFor="crossfader">Crossfader · Deck actual ↔ siguiente</label>
+                      <input
+                        id="crossfader"
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        disabled={!playback?.next_preloaded}
+                        value={controlesMesa.crossfader ?? 0}
+                        onChange={(e) => actualizarControlesMesa({ crossfader: Number(e.target.value) })}
+                      />
+                      <button className="btn btn-sm" onClick={() => actualizarControlesMesa({ crossfader: null })}>
+                        Automático
+                      </button>
+                    </div>
+                    {([
+                      ["bajos_db", "Bajos"],
+                      ["medios_db", "Medios"],
+                      ["agudos_db", "Agudos"],
+                    ] as const).map(([banda, etiqueta]) => (
+                      <div className="control-mezcla" key={banda}>
+                        <label htmlFor={banda}>{etiqueta} ({controlesMesa[banda].toFixed(1)} dB)</label>
+                        <input
+                          id={banda}
+                          type="range"
+                          min={-12}
+                          max={12}
+                          step={0.5}
+                          value={controlesMesa[banda]}
+                          onChange={(e) => actualizarControlesMesa({ [banda]: Number(e.target.value) })}
+                        />
+                      </div>
+                    ))}
+                    <div className="control-mezcla">
+                      <label htmlFor="tipo-filtro">Filtro resonante</label>
+                      <select
+                        id="tipo-filtro"
+                        className="input"
+                        value={controlesMesa.filtro}
+                        onChange={(e) => actualizarControlesMesa({ filtro: e.target.value as ControlesMesaDTO["filtro"] })}
+                      >
+                        <option value="ninguno">Desactivado</option>
+                        <option value="pasa_altos">Paso-altos</option>
+                        <option value="pasa_bajos">Paso-bajos</option>
+                      </select>
+                    </div>
+                    <div className="control-mezcla">
+                      <label htmlFor="frecuencia-filtro">Frecuencia de corte: {Math.round(controlesMesa.corte_hz)} Hz</label>
+                      <input
+                        id="frecuencia-filtro"
+                        type="range"
+                        min={40}
+                        max={16000}
+                        step={10}
+                        value={controlesMesa.corte_hz}
+                        onChange={(e) => actualizarControlesMesa({ corte_hz: Number(e.target.value) })}
+                      />
+                    </div>
+                    <div className="control-mezcla">
+                      <label htmlFor="resonancia-filtro">Resonancia: {controlesMesa.resonancia.toFixed(2)}</label>
+                      <input
+                        id="resonancia-filtro"
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={controlesMesa.resonancia}
+                        onChange={(e) => actualizarControlesMesa({ resonancia: Number(e.target.value) })}
+                      />
+                    </div>
+                    {([
+                      ["eco", "Eco sincronizado al BPM"],
+                      ["reverb", "Reverberación"],
+                    ] as const).map(([efecto, etiqueta]) => (
+                      <div className="control-mezcla" key={efecto}>
+                        <label htmlFor={efecto}>{etiqueta}: {Math.round(controlesMesa[efecto] * 100)}%</label>
+                        <input
+                          id={efecto}
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={controlesMesa[efecto]}
+                          onChange={(e) => actualizarControlesMesa({ [efecto]: Number(e.target.value) })}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="card">
@@ -941,6 +1118,12 @@ export default function App() {
               {liveTab === "buscar" && (
                 <div>
                   <div className="row" style={{ marginBottom: 12 }}>
+                    <select className="input" value={fuenteBusqueda} onChange={(e) => setFuenteBusqueda(e.target.value as typeof fuenteBusqueda)}>
+                      <option value="all">Todas las fuentes</option>
+                      <option value="youtube">YouTube</option>
+                      <option value="soundcloud">SoundCloud</option>
+                      <option value="local">Biblioteca local</option>
+                    </select>
                     <input
                       className="input"
                       placeholder="Buscar sin detener la música..."
