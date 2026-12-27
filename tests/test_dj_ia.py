@@ -276,3 +276,42 @@ def test_rest_presets_history_and_websocket(tmp_path: pathlib.Path):
 
     with client.websocket_connect("/ws/session") as ws:
         assert ws.receive_json()["event"] == "tick"
+
+
+def test_youtube_adapter_extractor_args_y_manejo_errores(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path):
+    from backend.infrastructure.youtube_adapter import YouTubeAdapter
+
+    adapter = YouTubeAdapter(ffmpeg_path="ffmpeg")
+    opts_default = adapter.construir_opciones_descarga(str(tmp_path / "base"))
+    assert opts_default["extractor_args"] == {"youtube": {"player_client": ["mweb", "web_embedded"]}}
+
+    opts_custom = adapter.construir_opciones_descarga(str(tmp_path / "base"), ["android"])
+    assert opts_custom["extractor_args"] == {"youtube": {"player_client": ["android"]}}
+
+    adapter_custom = YouTubeAdapter(ffmpeg_path="ffmpeg", clientes_extraccion=["tv", "mweb"])
+    assert adapter_custom.construir_opciones_descarga(str(tmp_path / "base"))["extractor_args"] == {
+        "youtube": {"player_client": ["tv", "mweb"]}
+    }
+
+    # Si falla la descarga en todos los perfiles, debe mantener el RuntimeError actual
+    intentos: list[object] = []
+
+    class _FakeYoutubeDL:
+        def __init__(self, opts: dict[str, object]) -> None:
+            intentos.append(opts.get("extractor_args"))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def download(self, urls: list[str]) -> None:
+            raise Exception("HTTP Error 403: Forbidden")
+
+    monkeypatch.setattr("backend.infrastructure.youtube_adapter.yt_dlp.YoutubeDL", _FakeYoutubeDL)
+    pista = Track(uuid4(), TrackSourceType.YOUTUBE, "abc123", "Tema Prueba", "Artista", 180, AvailabilityStatus.MIXABLE)
+    with pytest.raises(RuntimeError, match="YouTube no permitió obtener el audio"):
+        adapter.fetch_audio_file(pista, str(tmp_path))
+
+    assert intentos[0] == {"youtube": {"player_client": ["mweb", "web_embedded"]}}

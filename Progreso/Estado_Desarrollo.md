@@ -1,10 +1,10 @@
 # DJ IA — Estado de Desarrollo (Foto Viva)
 
-- **Bloque activo:** `B02` — Fluidez, Rendimiento y Código 100 % Español Latino *(listo para iniciar)*
+- **Bloque activo:** `B02` — Fluidez, Rendimiento y Código 100 % Español Latino *(en curso)*
 - **Último bloque cerrado:** `B01` — Base Funcional v1.0 (tag `b01-v1.0` en `main`)
-- **Fase actual:** Cierre de `B01` completado; listo para arrancar `B02` en chat nuevo
-- **Bitácoras registradas:** `B01_Desarrollo_2026-12-24_001.md`
-- **Próximo consecutivo de bitácora:** `002`
+- **Fase actual:** Arranque de `B02` — soporte configurable de `extractor_args` en `YouTubeAdapter` implementado y probado en unitarias (`8/8 PASSED`); pendiente validación en vivo y fases principales de rendimiento y refactor `DEC-016`
+- **Bitácoras registradas:** `B01_Desarrollo_2026-12-24_001.md`, `B01_Desarrollo_2026-12-26_002.md`, `B02_Desarrollo_2026-12-26_003.md`
+- **Próximo consecutivo de bitácora:** `004`
 - **Próximo consecutivo de decisión:** `DEC-017`
 
 ---
@@ -17,10 +17,12 @@
 - Publicación inicial en GitHub (`https://github.com/JDXIX/DJ-IA`, commit `d2ab11f`) con `README.md`.
 - Gobernanza por bloques instalada (`_Conocimiento/`, `_Plantillas/`, `Progreso/`).
 
-## Punto exacto de continuación (arranque de `B02`)
-1. Confirmar y hacer `git commit` + `git tag b01-v1.0` + `git push origin main --tags` de esta estructura de gobernanza y cierre de `B01`.
-2. Subir los 5 archivos fijos de `_Conocimiento/` al Proyecto de ChatGPT.
-3. Iniciar **`B02` — Fluidez, Rendimiento y Audio Cero-Trabas**:
-   - Probar en vivo las correcciones de volumen/echo/filtro anti-mixes largos ya presentes en `main` (`d2ab11f`).
-   - Medir y eliminar cualquier delay restante en búsqueda, precarga en 2.º plano y arranque en frío de `librosa`/`numba`.
-   - Dejar base fluida de 30+ min continuos antes de entrar a `B03` (fraseo/EQ pro) y `B04` (mezclas creativas tipo TikTok).
+## Avances verificados en `B02` (en curso)
+- Soporte configurable de `extractor_args` (`player_client` por defecto `['mweb', 'web_embedded']`) agregado en `backend/infrastructure/youtube_adapter.py` (`YouTubeAdapter.construir_opciones_descarga`) sin alterar el manejo de errores (`UNAVAILABLE` + `RuntimeError`).
+- Prueba unitaria agregada en `tests/test_dj_ia.py` (`8/8 PASSED` en `13.20 s`). Pendiente validar en vivo contra videos reales de YouTube.
+
+## Punto exacto de continuación (`B02`)
+1. Probar en vivo la descarga con `['mweb', 'web_embedded']` y confirmar en parlantes reales las correcciones de volumen/echo/filtro anti-mixes largos.
+2. Ejecutar **Fase A (`B02`)**: desacoplar *locks* del hilo de audio/UI, acelerar arranque en frío (`librosa`/`numba`) y blindar filtros de búsqueda YouTube.
+3. Ejecutar **Fase B (`B02`)**: refactorizar identificadores, comentarios, docstrings y etiquetas UI a 100 % español latino (`DEC-016`) manteniendo `pytest` y `npm.cmd run build` en verde.
+4. Validar sesión continua fluida de 30+ min antes de pasar a `B03` (`Spotify Pedalboard`, mesa DJ colapsable, multi-fuente anti-DRM) y `B04` (mezclas creativas tipo TikTok).

@@ -1,6 +1,7 @@
 """Capa Infrastructure: Adaptador YouTube (yt-dlp + ffmpeg) — fuente principal P0 (RF-016)."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 import os
 import pathlib
 import subprocess
@@ -13,10 +14,52 @@ from backend.domain.entities import Track
 from backend.domain.value_objects import AvailabilityStatus, TrackSourceType
 from .ffmpeg_locator import find_ffmpeg_binary
 
+CLIENTES_EXTRACCION_YOUTUBE_DEFECTO: tuple[str, ...] = ("mweb", "web_embedded")
+
 
 class YouTubeAdapter(IMediaSourcePort):
-    def __init__(self, ffmpeg_path: str | None = None) -> None:
+    def __init__(
+        self,
+        ffmpeg_path: str | None = None,
+        clientes_extraccion: Sequence[str] | None = None,
+    ) -> None:
         self._ffmpeg = ffmpeg_path or find_ffmpeg_binary("ffmpeg")
+        self._clientes_extraccion: list[str] = (
+            list(clientes_extraccion)
+            if clientes_extraccion is not None
+            else list(CLIENTES_EXTRACCION_YOUTUBE_DEFECTO)
+        )
+
+    def construir_opciones_descarga(
+        self,
+        ruta_base: str,
+        clientes_extraccion: Sequence[str] | None = None,
+    ) -> dict[str, object]:
+        """Construye las opciones de yt-dlp para descargar audio y extraer WAV."""
+        clientes = (
+            list(self._clientes_extraccion)
+            if clientes_extraccion is None
+            else list(clientes_extraccion)
+        )
+        dl_opts: dict[str, object] = {
+            "quiet": True,
+            "no_warnings": True,
+            "format": "bestaudio/best",
+            "outtmpl": f"{ruta_base}.%(ext)s",
+            "ffmpeg_location": str(pathlib.Path(self._ffmpeg).parent),
+            "retries": 2,
+            "fragment_retries": 2,
+            "postprocessors": [
+                {
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "wav",
+                    "preferredquality": "0",
+                }
+            ],
+        }
+        if clientes:
+            dl_opts["extractor_args"] = {"youtube": {"player_client": clientes}}
+        return dl_opts
 
     def search(self, query: str, max_results: int = 8) -> list[Track]:
         opts = {
@@ -74,33 +117,23 @@ class YouTubeAdapter(IMediaSourcePort):
         if os.path.isfile(final_wav):
             return final_wav
 
-        # Intento estándar + reintento multi-cliente oficial de yt-dlp para evitar HTTP 403
-        client_profiles: list[list[str] | None] = [
-            None,
+        # Intento con clientes configurados (por defecto ['mweb', 'web_embedded'])
+        # + reintento multi-cliente oficial de yt-dlp para evitar HTTP 403
+        perfiles_base: list[list[str]] = [
+            list(self._clientes_extraccion),
             ["android", "tv"],
             ["ios", "mweb"],
+            [],
         ]
+        client_profiles: list[list[str]] = []
+        for perfil in perfiles_base:
+            if perfil not in client_profiles:
+                client_profiles.append(perfil)
+
         last_err: Exception | None = None
         drm_blocked = False
         for clients in client_profiles:
-            dl_opts: dict[str, object] = {
-                "quiet": True,
-                "no_warnings": True,
-                "format": "bestaudio/best",
-                "outtmpl": f"{raw_base}.%(ext)s",
-                "ffmpeg_location": str(pathlib.Path(self._ffmpeg).parent),
-                "retries": 2,
-                "fragment_retries": 2,
-                "postprocessors": [
-                    {
-                        "key": "FFmpegExtractAudio",
-                        "preferredcodec": "wav",
-                        "preferredquality": "0",
-                    }
-                ],
-            }
-            if clients is not None:
-                dl_opts["extractor_args"] = {"youtube": {"player_client": clients}}
+            dl_opts = self.construir_opciones_descarga(raw_base, clients)
             try:
                 with yt_dlp.YoutubeDL(dl_opts) as ydl:
                     ydl.download([url])
