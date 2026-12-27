@@ -89,7 +89,10 @@ def create_app(
             candidate = dist_dir / full_path
             if full_path and candidate.is_file():
                 return FileResponse(str(candidate))
-            return FileResponse(str(dist_dir / "index.html"))
+            return FileResponse(
+                str(dist_dir / "index.html"),
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+            )
 
     return app
 

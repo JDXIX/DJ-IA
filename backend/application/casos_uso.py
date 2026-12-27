@@ -83,6 +83,15 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
         # Recuperar sesión activa si existía en SQLite (RF-062)
         self._session: Optional[Sesion] = self._session_repo.get_active()
         self._audio_engine.establecer_al_cambiar_pista(self._on_engine_track_changed)
+        if self._session is not None and self._session.status not in (EstadoSesion.ENDED,):
+            if self._session.status != EstadoSesion.PAUSED:
+                self._session.status = EstadoSesion.PAUSED
+                self._session_repo.save(self._session)
+            self._audio_engine.pausar()
+            self._status_notice = (
+                "Sesión anterior recuperada en pausa tras reiniciar el servidor. "
+                "Pulsa «Reanudar» para continuar o «Finalizar sesión»."
+            )
 
     # ==================== IInputPort ====================
 
@@ -442,9 +451,40 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
             return snapshot
 
     def reanudar(self) -> dict[str, Any]:
+        pista_a_recargar: Optional[Pista] = None
+        with self._lock:
+            s = self._require_active_session()
+            estado_motor = self._audio_engine.obtener_estado_reproduccion()
+            sin_pista_en_motor = float(estado_motor.get("duration_seconds", 0.0) or 0.0) <= 0.0
+            if sin_pista_en_motor and s.current_track_id is not None:
+                pista_a_recargar = self._track_repo.get_by_id(s.current_track_id)
+
+        if pista_a_recargar is not None:
+            wav_path, pista_lista = self._ensure_track_ready(pista_a_recargar, pinned=True)
+            with self._lock:
+                s = self._require_active_session()
+                gain_db = pista_lista.loudness.gain_adjustment_db if pista_lista.loudness else 0.0
+                cue_in = pista_lista.acoustic_profile.cue_in_seconds if pista_lista.acoustic_profile else 0.0
+                self._audio_engine.establecer_volumen(s.master_volume, s.muted)
+                self._audio_engine.iniciar_pista(
+                    s.active_deck,
+                    wav_path,
+                    pista_lista.track_id,
+                    gain_db=gain_db,
+                    cue_in=cue_in,
+                )
+                s.status = EstadoSesion.OFFLINE_FALLBACK if s.offline_mode else EstadoSesion.ACTIVE
+                self._status_notice = ""
+                self._session_repo.save(s)
+                self._schedule_prepare_next(urgent=False)
+                snapshot = self.obtener_sesion_actual() or {}
+                self._publisher.publicar("playback_resumed", snapshot)
+                return snapshot
+
         with self._lock:
             s = self._require_active_session()
             s.status = EstadoSesion.OFFLINE_FALLBACK if s.offline_mode else EstadoSesion.ACTIVE
+            self._status_notice = ""
             self._audio_engine.reanudar()
             self._session_repo.save(s)
             snapshot = self.obtener_sesion_actual() or {}

@@ -83,8 +83,26 @@ class _RackEfectos:
 
     def procesar(self, bloque: np.ndarray) -> np.ndarray:
         with self._lock:
+            sin_efectos = (
+                str(self._controles["filtro"]) == "ninguno"
+                and float(self._controles["eco"]) <= 0.0
+                and float(self._controles["reverb"]) <= 0.0
+            )
+            if sin_efectos:
+                return bloque
             salida = self._cadena.process(bloque.T, sample_rate=SAMPLE_RATE, reset=False)
         return salida.T.astype(np.float32, copy=False)
+
+
+def _limitar_transparente(senal: np.ndarray, umbral: float = 0.92) -> np.ndarray:
+    """Mantiene linealidad total bajo el umbral y limita suavemente solo los picos extremos."""
+    abs_x = np.abs(senal)
+    if not np.any(abs_x > umbral):
+        return senal.astype(np.float32, copy=False)
+    margen = 1.0 - umbral
+    exceso = np.maximum(0.0, abs_x - umbral)
+    limitada = np.sign(senal) * (umbral + margen * np.tanh(exceso / margen))
+    return np.where(abs_x <= umbral, senal, limitada).astype(np.float32, copy=False)
 
 
 class _ThreeBandSplitter:
@@ -596,19 +614,24 @@ class AdaptadorMotorAudio(IAudioEnginePort):
 
             with self._lock_mesa:
                 ganancias_eq = dict(self._ganancias_eq)
-            bajos, medios, agudos = self._eq_maestra.split(mixed)
-            mixed = (
-                bajos * (10.0 ** (ganancias_eq["bajos_db"] / 20.0))
-                + medios * (10.0 ** (ganancias_eq["medios_db"] / 20.0))
-                + agudos * (10.0 ** (ganancias_eq["agudos_db"] / 20.0))
-            )
+            if (
+                ganancias_eq["bajos_db"] != 0.0
+                or ganancias_eq["medios_db"] != 0.0
+                or ganancias_eq["agudos_db"] != 0.0
+            ):
+                bajos, medios, agudos = self._eq_maestra.split(mixed)
+                mixed = (
+                    bajos * (10.0 ** (ganancias_eq["bajos_db"] / 20.0))
+                    + medios * (10.0 ** (ganancias_eq["medios_db"] / 20.0))
+                    + agudos * (10.0 ** (ganancias_eq["agudos_db"] / 20.0))
+                )
             mixed = self._rack_efectos.procesar(mixed)
 
             with self._lock_volumen:
                 muted = self._muted
                 master_volume = self._master_volume
             vol = 0.0 if muted else master_volume
-            out = np.tanh(mixed * vol).astype(np.float32)
+            out = _limitar_transparente(mixed * vol)
             if self._fundido_busqueda_frames > 0:
                 cantidad = min(len(out), self._fundido_busqueda_frames)
                 rampa = np.linspace(0.0, 1.0, cantidad, dtype=np.float32)[:, None]

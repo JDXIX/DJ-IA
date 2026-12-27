@@ -670,3 +670,73 @@ def test_precalentamiento_acustico_usa_librosa_sin_romper_arranque(monkeypatch: 
     modulo_analizador.AdaptadorAnalizadorAudio._precalentar_motor_acustico()
 
     assert llamadas == ["beats", "chroma"]
+
+
+def test_motor_bypass_transparente_sin_eq_ni_fx(tmp_path: pathlib.Path):
+    from backend.infrastructure.adaptador_motor_audio import _limitar_transparente
+
+    ruta_audio = _make_club_wav(tmp_path / "nitido.wav", freq=440.0, duration_s=2.0, amp=0.5)
+    muestras_orig, _ = sf.read(ruta_audio, dtype="float32")
+
+    motor = AdaptadorMotorAudio(headless=True)
+    motor.establecer_volumen(1.0, False)
+    motor.iniciar_pista("A", ruta_audio, uuid4(), gain_db=0.0)
+    bloque = motor.renderizar_bloque(2048)
+
+    # Sin EQ ni FX activos y bajo el umbral 0.92, el audio debe salir 100 % fiel al original
+    np.testing.assert_allclose(bloque, muestras_orig[:2048], atol=1e-5)
+
+    # Picos extremos por encima de 0.92 se limitan suavemente dentro de [-1.0, 1.0]
+    picos = np.array([[0.5, -0.5], [2.5, -2.5]], dtype=np.float32)
+    limitados = _limitar_transparente(picos)
+    np.testing.assert_allclose(limitados[0], picos[0], atol=1e-6)
+    assert float(np.max(np.abs(limitados))) <= 1.0
+    assert float(limitados[1, 0]) > 0.92
+
+
+def test_recuperacion_sesion_en_pausa_y_recarga_al_reanudar(tmp_path: pathlib.Path):
+    from backend.main import create_app
+
+    local_dir = tmp_path / "local_music"
+    local_dir.mkdir(parents=True, exist_ok=True)
+    _make_club_wav(local_dir / "Marques - Tema Recuperable.wav", freq=260.0, duration_s=5.0)
+
+    # 1. Crear sesión activa en la primera instancia
+    app1 = create_app(data_dir=str(tmp_path), headless_audio=True)
+    client1 = TestClient(app1)
+    r_search = client1.get("/api/search", params={"q": "Recuperable", "source": "local"})
+    assert r_search.status_code == 200
+    tid = r_search.json()["results"][0]["track_id"]
+    r_start = client1.post(
+        "/api/session/start",
+        json={
+            "context": {
+                "event_type": "Estudio",
+                "mood": "Tranquilo",
+                "intensity": "CALM",
+            },
+            "surprise_me": False,
+            "initial_track_id": tid,
+            "initial_track_confirmed": True,
+        },
+    )
+    assert r_start.status_code == 200
+
+    # 2. Simular reinicio del servidor (nueva instancia con el mismo SQLite y motor en blanco)
+    app2 = create_app(data_dir=str(tmp_path), headless_audio=True)
+    client2 = TestClient(app2)
+    r_cur = client2.get("/api/session/current")
+    assert r_cur.status_code == 200
+    assert r_cur.json()["active"] is True
+    estado_recuperado = r_cur.json()["session"]
+    assert estado_recuperado["status"] == "PAUSED"
+    assert estado_recuperado["playback"]["paused"] is True
+    assert "recuperada en pausa" in estado_recuperado["notice"].lower()
+
+    # 3. Al pulsar Reanudar, recarga la pista en el motor y vuelve a reproducir
+    r_resume = client2.post("/api/player/resume")
+    assert r_resume.status_code == 200
+    estado_activo = r_resume.json()
+    assert estado_activo["status"] in ("ACTIVE", "OFFLINE_FALLBACK")
+    assert estado_activo["playback"]["playing"] is True
+    assert estado_activo["playback"]["duration_seconds"] > 0.0
