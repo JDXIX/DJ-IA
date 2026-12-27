@@ -10,6 +10,7 @@ from .objetos_valor import (
     PerfilAcustico,
     EstadoDisponibilidad,
     RitmoCambio,
+    NivelIntensidad,
     PlanLoopRoll,
     SaltoInterno,
     PerfilSonoridad,
@@ -155,21 +156,21 @@ class Sesion:
         self.updated_at = _utcnow()
 
     def advance_phase_if_auto(self) -> None:
-        """Evoluciona automáticamente la fase de la reunión según la progresión de temas."""
+        """Ajusta el ciclo de fases al nivel elegido y a la situación cuando está en automático."""
         if self.phase_locked:
             return
         played_count = sum(1 for e in self.events if e.action_type == "PLAYED")
-        if played_count <= 2:
+        tramos = self._tramos_fase_automaticos()
+        if played_count == 0:
             new_phase = FaseFiesta.WARMUP
-        elif played_count <= 5:
-            new_phase = FaseFiesta.BUILDUP
-        elif played_count <= 11:
-            new_phase = FaseFiesta.PEAK
-        elif played_count <= 13:
-            new_phase = FaseFiesta.COOLDOWN
         else:
-            cycle = (played_count - 14) % 8
-            new_phase = FaseFiesta.PEAK if cycle < 6 else FaseFiesta.COOLDOWN
+            posicion = (played_count - 1) % sum(duracion for _, duracion in tramos)
+            new_phase = tramos[-1][0]
+            for fase, duracion in tramos:
+                if posicion < duracion:
+                    new_phase = fase
+                    break
+                posicion -= duracion
 
         if new_phase != self.party_phase:
             self.party_phase = new_phase
@@ -180,6 +181,75 @@ class Sesion:
                     details=f"auto_phase={new_phase.value}",
                 )
             )
+
+    def _tramos_fase_automaticos(self) -> tuple[tuple[FaseFiesta, int], ...]:
+        if self.context.intensity == NivelIntensidad.CALM:
+            return (
+                (FaseFiesta.WARMUP, 4),
+                (FaseFiesta.BUILDUP, 5),
+                (FaseFiesta.COOLDOWN, 4),
+            )
+        if self.context.intensity == NivelIntensidad.HIGH:
+            return (
+                (FaseFiesta.WARMUP, 2),
+                (FaseFiesta.BUILDUP, 3),
+                (FaseFiesta.PEAK, 7),
+                (FaseFiesta.COOLDOWN, 2),
+            )
+        if self.context.intensity == NivelIntensidad.MODERATE:
+            return (
+                (FaseFiesta.WARMUP, 3),
+                (FaseFiesta.BUILDUP, 4),
+                (FaseFiesta.PEAK, 5),
+                (FaseFiesta.COOLDOWN, 3),
+            )
+
+        texto_ambiente = self._normalizar_contexto(self.context.mood)
+        texto_evento = self._normalizar_contexto(self.context.event_type)
+        ambientes_suaves = ("tranquil", "relaj", "seren", "suave", "chill", "descanso", "nostalg")
+        ambientes_intensos = ("energet", "intens", "bailable", "fiest")
+        eventos_suaves = ("desayuno", "trabajo", "estudio", "manejar", "lectura", "yoga")
+        eventos_intensos = ("fiesta", "deporte", "entrenar", "gimnasio", "discoteca", "celebracion")
+
+        if any(palabra in texto_ambiente for palabra in ambientes_suaves):
+            return (
+                (FaseFiesta.WARMUP, 4),
+                (FaseFiesta.BUILDUP, 5),
+                (FaseFiesta.COOLDOWN, 4),
+            )
+        if any(palabra in texto_ambiente for palabra in ambientes_intensos):
+            return (
+                (FaseFiesta.WARMUP, 2),
+                (FaseFiesta.BUILDUP, 3),
+                (FaseFiesta.PEAK, 7),
+                (FaseFiesta.COOLDOWN, 2),
+            )
+        if any(palabra in texto_evento for palabra in eventos_suaves):
+            return (
+                (FaseFiesta.WARMUP, 4),
+                (FaseFiesta.BUILDUP, 5),
+                (FaseFiesta.COOLDOWN, 4),
+            )
+        if any(palabra in texto_evento for palabra in eventos_intensos):
+            return (
+                (FaseFiesta.WARMUP, 2),
+                (FaseFiesta.BUILDUP, 3),
+                (FaseFiesta.PEAK, 7),
+                (FaseFiesta.COOLDOWN, 2),
+            )
+        return (
+            (FaseFiesta.WARMUP, 3),
+            (FaseFiesta.BUILDUP, 4),
+            (FaseFiesta.PEAK, 5),
+            (FaseFiesta.COOLDOWN, 3),
+        )
+
+    @staticmethod
+    def _normalizar_contexto(texto: str) -> str:
+        return (
+            texto.strip().lower().replace("á", "a").replace("é", "e").replace("í", "i")
+            .replace("ó", "o").replace("ú", "u").replace("ñ", "n")
+        )
 
     def cambiar_contexto(self, new_context: ContextoMusical, pace: RitmoCambio) -> None:
         """RF-010, RF-050, RN-08: actualiza contexto y limpia solo sugerencias IA sustituibles."""

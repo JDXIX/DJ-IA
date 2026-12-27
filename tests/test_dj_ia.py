@@ -13,7 +13,7 @@ from __future__ import annotations
 import ast
 import pathlib
 import threading
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import numpy as np
 import pytest
@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 from backend.domain.entidades import Sesion, EventoSesion, Pista, PlanTransicion
 from backend.domain.servicios import (
+    PistaPuntuada,
     ServicioPuntuacionPistas,
     ServicioPlanificadorTransiciones,
     compatibilidad_camelot,
@@ -32,6 +33,7 @@ from backend.domain.objetos_valor import (
     RitmoCambio,
     NivelIntensidad,
     ContextoMusical,
+    RitmoCambio,
     FaseFiesta,
     OrigenElementoCola,
     PerfilSemantico,
@@ -100,6 +102,318 @@ def test_camelot_and_party_phase_progression():
     session.establecer_fase_fiesta(FaseFiesta.COOLDOWN, locked=True)
     session.advance_phase_if_auto()
     assert session.party_phase == FaseFiesta.COOLDOWN  # Bloqueada por usuario
+
+
+def test_fases_automaticas_se_adaptan_a_calma_y_alta_energia():
+    def crear_sesion(evento: str, ambiente: str) -> Sesion:
+        contexto = ContextoMusical(evento, ambiente, NivelIntensidad.AUTOMATIC)
+        return Sesion(uuid4(), EstadoSesion.ACTIVE, contexto)
+
+    sesion_calma = crear_sesion("Trabajo en casa", "Tranquilo")
+    for _ in range(13):
+        sesion_calma.record_event(EventoSesion(uuid4(), "PLAYED", uuid4()))
+        sesion_calma.advance_phase_if_auto()
+    assert sesion_calma.party_phase == FaseFiesta.COOLDOWN
+    assert all(
+        evento.details != "auto_phase=PEAK"
+        for evento in sesion_calma.events
+        if evento.action_type == "PHASE_CHANGED"
+    )
+
+    sesion_activa = crear_sesion("Entrenar", "Energético")
+    for _ in range(6):
+        sesion_activa.record_event(EventoSesion(uuid4(), "PLAYED", uuid4()))
+        sesion_activa.advance_phase_if_auto()
+    assert sesion_activa.party_phase == FaseFiesta.PEAK
+
+    sesion_sentimental = crear_sesion("Fiesta", "Despecho")
+    sesion_sentimental.party_phase = FaseFiesta.PEAK
+    assert ServicioPuntuacionPistas().target_energy_for_session(sesion_sentimental) == pytest.approx(0.78)
+
+
+def test_puntuacion_bpm_sigue_fase_y_familia_de_genero():
+    servicio = ServicioPuntuacionPistas()
+    pista_actual = Pista(
+        uuid4(),
+        TipoFuentePista.LOCAL_FILE,
+        "actual.wav",
+        "Tema actual",
+        "Artista",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(100.0, 0.95, 0.62),
+        semantic_profile=PerfilSemantico(("Dancehall",), ()),
+    )
+    candidatas = [
+        Pista(
+            uuid4(),
+            TipoFuentePista.LOCAL_FILE,
+            f"{bpm}.wav",
+            f"Tema {bpm}",
+            "Artista distinto",
+            180,
+            EstadoDisponibilidad.MIXABLE,
+            acoustic_profile=PerfilAcustico(float(bpm), 0.95, 0.62),
+            semantic_profile=PerfilSemantico(("Dancehall",), ()),
+        )
+        for bpm in (96, 100, 104)
+    ]
+
+    sesion = Sesion(
+        uuid4(),
+        EstadoSesion.ACTIVE,
+        ContextoMusical("Fiesta", "Energetico", NivelIntensidad.MODERATE, ("Dancehall",)),
+        party_phase=FaseFiesta.BUILDUP,
+    )
+    subida = servicio.score_candidates(sesion, pista_actual, candidatas)
+    assert subida[0].track.acoustic_profile.bpm == 104.0
+
+    sesion.party_phase = FaseFiesta.COOLDOWN
+    respiro = servicio.score_candidates(sesion, pista_actual, candidatas)
+    assert respiro[0].track.acoustic_profile.bpm == 96.0
+
+
+def test_cambio_gradual_limita_paso_y_se_limpia_al_alcanzar_objetivo():
+    servicio = ServicioPuntuacionPistas()
+    pista_actual = Pista(
+        uuid4(),
+        TipoFuentePista.LOCAL_FILE,
+        "actual.wav",
+        "Tema actual",
+        "Artista",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(100.0, 0.9, 0.30),
+    )
+    sesion = Sesion(
+        uuid4(),
+        EstadoSesion.ACTIVE,
+        ContextoMusical("Reunión", "Alegre", NivelIntensidad.MODERATE),
+        party_phase=FaseFiesta.BUILDUP,
+        pending_pace=RitmoCambio.GRADUAL,
+    )
+
+    assert servicio.target_energy_for_session(sesion, pista_actual=pista_actual) == pytest.approx(0.38)
+    sesion.pending_pace = RitmoCambio.AS_SOON_AS_POSSIBLE
+    assert servicio.target_energy_for_session(sesion, pista_actual=pista_actual) == pytest.approx(0.62)
+
+    orquestador = OrquestadorSesionDJ.__new__(OrquestadorSesionDJ)
+    orquestador._scoring = servicio
+    sesion.pending_pace = RitmoCambio.GRADUAL
+    pista_objetivo = Pista(
+        uuid4(),
+        TipoFuentePista.LOCAL_FILE,
+        "objetivo.wav",
+        "Tema objetivo",
+        "Artista",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(104.0, 0.9, 0.66),
+    )
+    orquestador._finalizar_cambio_gradual(sesion, pista_objetivo)
+    assert sesion.pending_pace is None
+    sesion.pending_pace = RitmoCambio.AS_SOON_AS_POSSIBLE
+    orquestador._finalizar_cambio_gradual(sesion, None)
+    assert sesion.pending_pace is None
+
+
+def test_omisiones_reducen_gradualmente_peso_de_genero_y_artista():
+    servicio = ServicioPuntuacionPistas()
+    sesion = Sesion(
+        uuid4(),
+        EstadoSesion.ACTIVE,
+        ContextoMusical(
+            "Fiesta",
+            "Energetico",
+            NivelIntensidad.AUTOMATIC,
+            ("Regueton",),
+            ("Artista omitido",),
+        ),
+    )
+    omitida = Pista(
+        uuid4(),
+        TipoFuentePista.LOCAL_FILE,
+        "omitida.wav",
+        "Tema omitido",
+        "Artista omitido",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(100.0, 0.9, 0.25),
+        semantic_profile=PerfilSemantico(("Regueton",), ("energetico",)),
+    )
+    candidata = Pista(
+        uuid4(),
+        TipoFuentePista.LOCAL_FILE,
+        "candidata.wav",
+        "Tema candidato",
+        "Artista omitido",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(100.0, 0.9, 0.7),
+        semantic_profile=PerfilSemantico(("Regueton",), ("energetico",)),
+    )
+
+    sin_omisiones = servicio.score_candidates(sesion, None, [candidata])[0]
+    una_omision = servicio.score_candidates(sesion, None, [candidata], pistas_omitidas=[omitida])[0]
+    dos_omisiones = servicio.score_candidates(
+        sesion, None, [candidata], pistas_omitidas=[omitida, omitida]
+    )[0]
+
+    assert una_omision.breakdown["genre"] < sin_omisiones.breakdown["genre"]
+    assert dos_omisiones.breakdown["genre"] < una_omision.breakdown["genre"]
+    assert una_omision.breakdown["artist"] < sin_omisiones.breakdown["artist"]
+    assert dos_omisiones.breakdown["artist"] < una_omision.breakdown["artist"]
+
+
+def test_sugerencias_personalizadas_consideran_evento_e_intensidad():
+    analizador = AdaptadorAnalizadorAudio()
+    desayuno = analizador.suggest_preferences("Desayuno de domingo", "Alegre", "AUTOMATIC")
+    entrenamiento = analizador.suggest_preferences("Entrenar fuerza", "Alegre", "HIGH")
+
+    assert desayuno["intensity"] == "AUTOMATIC"
+    assert "Acústico Latino" in desayuno["genres"]
+    assert "Lo-Fi / Chill" in desayuno["genres"]
+    assert "Dancehall" in entrenamiento["genres"]
+    assert "Jombriel" in entrenamiento["artists"]
+
+
+def test_busquedas_automaticas_incluyen_fase_y_eliminan_consultas_repetidas():
+    sesion = Sesion(
+        uuid4(),
+        EstadoSesion.ACTIVE,
+        ContextoMusical(
+            "Reunión de amigos",
+            "Alegre",
+            NivelIntensidad.AUTOMATIC,
+            ("Salsa", "Salsa"),
+            ("Grupo Niche", "Grupo Niche"),
+        ),
+        party_phase=FaseFiesta.BUILDUP,
+    )
+
+    consultas = OrquestadorSesionDJ._build_discovery_queries(sesion)
+
+    assert len(consultas) == 2
+    assert all("subida gradual" in consulta for consulta in consultas)
+    assert all("Reunión de amigos" in consulta for consulta in consultas)
+    assert any("Grupo Niche" in consulta for consulta in consultas)
+
+
+def test_omisiones_recientes_se_reinician_al_cambiar_contexto():
+    pista_antigua = Pista(
+        uuid4(), TipoFuentePista.LOCAL_FILE, "antigua.wav", "Antigua", "Artista", 180,
+        EstadoDisponibilidad.MIXABLE,
+    )
+    pista_omitida = Pista(
+        uuid4(), TipoFuentePista.LOCAL_FILE, "omitida.wav", "Omitida", "Artista", 180,
+        EstadoDisponibilidad.MIXABLE,
+    )
+    indice_pistas = {pista.track_id: pista for pista in (pista_antigua, pista_omitida)}
+
+    class _RepositorioPistas:
+        def get_by_id(self, identificador: UUID) -> Pista | None:
+            return indice_pistas.get(identificador)
+
+    orquestador = OrquestadorSesionDJ.__new__(OrquestadorSesionDJ)
+    orquestador._track_repo = _RepositorioPistas()
+    sesion = Sesion(
+        uuid4(),
+        EstadoSesion.ACTIVE,
+        ContextoMusical("Fiesta", "Alegre", NivelIntensidad.AUTOMATIC),
+        events=[
+            EventoSesion(uuid4(), "SKIPPED", pista_antigua.track_id),
+            EventoSesion(uuid4(), "CONTEXT_CHANGED"),
+            EventoSesion(uuid4(), "SKIPPED", pista_omitida.track_id),
+        ],
+    )
+
+    recientes = orquestador._obtener_pistas_omitidas_recientes(sesion)
+
+    assert [pista.track_id for pista in recientes] == [pista_omitida.track_id]
+
+
+def test_descubrimiento_automatico_elimina_pistas_repetidas_entre_busquedas():
+    pista = Pista(
+        uuid4(),
+        TipoFuentePista.YOUTUBE,
+        "video-unico",
+        "Cancion de salsa",
+        "Artista",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+    )
+
+    class _FuenteMusical:
+        def __init__(self) -> None:
+            self.consultas: list[str] = []
+
+        def search(self, consulta: str, max_results: int = 6) -> list[Pista]:
+            self.consultas.append(consulta)
+            return [pista]
+
+    class _RepositorioPistas:
+        def __init__(self) -> None:
+            self.por_origen: dict[tuple[str, str], Pista] = {}
+
+        def get_by_external(self, origen: str, identificador: str) -> Pista | None:
+            return self.por_origen.get((origen, identificador))
+
+        def get_by_id(self, identificador: UUID) -> Pista | None:
+            return None
+
+        def save(self, pista_guardada: Pista) -> None:
+            self.por_origen[(pista_guardada.source_type.value, pista_guardada.external_id)] = pista_guardada
+
+    class _AnalizadorFalso:
+        def classify_semantics(self, titulo: str, artista: str, query_hint: str = "") -> PerfilSemantico:
+            return PerfilSemantico(("Salsa",), ("alegre",))
+
+    class _PuntuacionContada:
+        def __init__(self) -> None:
+            self.cantidad_candidatas = 0
+
+        def score_candidates(
+            self,
+            session: Sesion,
+            current_track: Pista | None,
+            candidates: list[Pista],
+            enforce_auto_duration: bool = True,
+            pistas_omitidas: list[Pista] | None = None,
+        ) -> list[PistaPuntuada]:
+            self.cantidad_candidatas = len(candidates)
+            return ServicioPuntuacionPistas().score_candidates(
+                session,
+                current_track,
+                candidates,
+                enforce_auto_duration,
+                pistas_omitidas,
+            )
+
+    orquestador = OrquestadorSesionDJ.__new__(OrquestadorSesionDJ)
+    orquestador._session = None
+    orquestador._connectivity = type("_Conexion", (), {"esta_en_linea": lambda _self: True})()
+    orquestador._youtube_source = _FuenteMusical()
+    orquestador._track_repo = _RepositorioPistas()
+    orquestador._analyzer = _AnalizadorFalso()
+    orquestador._scoring = _PuntuacionContada()
+    sesion = Sesion(
+        uuid4(),
+        EstadoSesion.ACTIVE,
+        ContextoMusical(
+            "Reunión",
+            "Alegre",
+            NivelIntensidad.AUTOMATIC,
+            ("Salsa",),
+            ("Artista",),
+        ),
+    )
+
+    seleccionada = orquestador._discover_best_candidate(sesion, None)
+
+    assert seleccionada is not None
+    assert seleccionada.track_id == pista.track_id
+    assert len(orquestador._youtube_source.consultas) == 2
+    assert orquestador._scoring.cantidad_candidatas == 1
 
 
 def test_rules_multidimensional_context_artist_sets_and_duration_filter():

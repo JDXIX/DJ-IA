@@ -13,6 +13,7 @@ from .objetos_valor import (
     PlanLoopRoll,
     SaltoInterno,
     FaseFiesta,
+    RitmoCambio,
     PuntoTransicion,
     EstrategiaTransicion,
 )
@@ -49,7 +50,12 @@ class PistaPuntuada:
 class ServicioPuntuacionPistas:
     """Capa 3 de Inteligencia Musical: puntúa candidatos con fases de reunión, escalado BPM y Camelot."""
 
-    def target_energy_for_session(self, session: Sesion) -> float:
+    def target_energy_for_session(
+        self,
+        session: Sesion,
+        pistas_omitidas: Optional[list[Pista]] = None,
+        pista_actual: Optional[Pista] = None,
+    ) -> float:
         base_by_phase = {
             FaseFiesta.WARMUP: 0.52,
             FaseFiesta.BUILDUP: 0.70,
@@ -58,12 +64,60 @@ class ServicioPuntuacionPistas:
         }
         intensity = session.context.intensity
         if intensity == NivelIntensidad.AUTOMATIC:
-            return base_by_phase.get(session.party_phase, 0.70)
-        if intensity == NivelIntensidad.CALM:
-            return 0.36
-        if intensity == NivelIntensidad.MODERATE:
-            return 0.62 if session.party_phase != FaseFiesta.PEAK else 0.72
-        return 0.88
+            objetivo = base_by_phase.get(session.party_phase, 0.70)
+            texto_evento = self._normalizar_etiqueta(session.context.event_type)
+            texto_ambiente = self._normalizar_etiqueta(session.context.mood)
+            if any(
+                palabra in texto_ambiente
+                for palabra in ("despecho", "nostalg", "romantic", "balada", "bolero")
+            ):
+                objetivo = min(objetivo, 0.78)
+            elif any(
+                palabra in texto_ambiente
+                for palabra in ("tranquil", "relaj", "seren", "suave", "chill", "descanso")
+            ):
+                objetivo = min(objetivo, 0.62)
+            elif any(
+                palabra in texto_ambiente
+                for palabra in ("energet", "intens", "bailable", "fiest")
+            ):
+                objetivo = min(0.96, objetivo + 0.04)
+            elif any(
+                palabra in texto_evento
+                for palabra in ("trabajo", "estudio", "desayuno", "manana", "manejar", "relaj")
+            ):
+                objetivo = min(objetivo, 0.62)
+            elif any(
+                palabra in texto_evento
+                for palabra in ("fiesta", "deporte", "entrenar", "gimnasio", "energet", "discoteca")
+            ):
+                objetivo = min(0.96, objetivo + 0.04)
+        elif intensity == NivelIntensidad.CALM:
+            objetivo = 0.36
+        elif intensity == NivelIntensidad.MODERATE:
+            objetivo = 0.62 if session.party_phase != FaseFiesta.PEAK else 0.72
+        else:
+            objetivo = 0.88
+
+        perfiles_omitidos = [
+            pista.acoustic_profile.energy_score
+            for pista in pistas_omitidas or []
+            if pista.acoustic_profile is not None
+        ]
+        if perfiles_omitidos:
+            energia_omitida = sum(perfiles_omitidos) / len(perfiles_omitidos)
+            ajuste = max(-0.08, min(0.08, (objetivo - energia_omitida) * 0.18))
+            objetivo = max(0.25, min(0.96, objetivo + ajuste))
+        if (
+            session.pending_pace == RitmoCambio.GRADUAL
+            and pista_actual is not None
+            and pista_actual.acoustic_profile is not None
+        ):
+            energia_actual = pista_actual.acoustic_profile.energy_score
+            diferencia = objetivo - energia_actual
+            paso = max(-0.08, min(0.08, diferencia))
+            objetivo = max(0.25, min(0.96, energia_actual + paso))
+        return objetivo
 
     def score_candidates(
         self,
@@ -71,16 +125,28 @@ class ServicioPuntuacionPistas:
         current_track: Optional[Pista],
         candidates: list[Pista],
         enforce_auto_duration: bool = True,
+        pistas_omitidas: Optional[list[Pista]] = None,
     ) -> list[PistaPuntuada]:
         played_ids = session.played_track_ids()
         queued_ids = {q.track_id for q in session.queue}
         if current_track is not None:
             played_ids.add(current_track.track_id)
 
-        target_energy = self.target_energy_for_session(session)
+        omisiones = pistas_omitidas or []
+        target_energy = self.target_energy_for_session(session, omisiones, current_track)
         ctx_genres = {g.lower().strip() for g in session.context.genres if g.strip()}
         ctx_artists = {a.lower().strip() for a in session.context.artists if a.strip()}
         ctx_mood = session.context.mood.lower().strip()
+        generos_omitidos: dict[str, int] = {}
+        artistas_omitidos: dict[str, int] = {}
+        for pista_omitida in omisiones:
+            artista = self._normalizar_etiqueta(pista_omitida.artist)
+            if artista:
+                artistas_omitidos[artista] = artistas_omitidos.get(artista, 0) + 1
+            for genero in pista_omitida.semantic_profile.detected_genres:
+                genero_normalizado = self._normalizar_etiqueta(genero)
+                if genero_normalizado:
+                    generos_omitidos[genero_normalizado] = generos_omitidos.get(genero_normalizado, 0) + 1
 
         scored: list[PistaPuntuada] = []
         for cand in candidates:
@@ -101,6 +167,9 @@ class ServicioPuntuacionPistas:
                 genre_score = 1.0 if genre_hit else 0.25
             else:
                 genre_score = 0.70
+            genero_candidato = {self._normalizar_etiqueta(g) for g in cand_genres}
+            omisiones_genero = sum(generos_omitidos.get(g, 0) for g in genero_candidato)
+            genre_score = max(0.0, genre_score - min(0.30, 0.08 * omisiones_genero))
 
             artist_score = 0.60
             if ctx_artists:
@@ -109,6 +178,11 @@ class ServicioPuntuacionPistas:
             elif current_track and session.context.allow_artist_set:
                 if cand.artist.lower().strip() == current_track.artist.lower().strip() and cand.artist.strip():
                     artist_score = 0.85
+            artista_candidato = self._normalizar_etiqueta(cand.artist)
+            artist_score = max(
+                0.0,
+                artist_score - min(0.24, 0.08 * artistas_omitidos.get(artista_candidato, 0)),
+            )
 
             if cand.acoustic_profile is not None:
                 energy_diff = abs(cand.acoustic_profile.energy_score - target_energy)
@@ -124,9 +198,23 @@ class ServicioPuntuacionPistas:
                 if bpm_a > 0 and bpm_b > 0:
                     ratio = min(bpm_a, bpm_b) / max(bpm_a, bpm_b)
                     ratio_ht = min(bpm_a, bpm_b * 2) / max(bpm_a, bpm_b * 2)
-                    bpm_score = max(0.2, min(1.0, max(ratio, ratio_ht)))
-                    if session.party_phase in (FaseFiesta.BUILDUP, FaseFiesta.PEAK) and 0 <= (bpm_b - bpm_a) <= 6.0:
-                        bpm_score = min(1.0, bpm_score + 0.08)
+                    compatibilidad_ritmica = max(0.2, min(1.0, max(ratio, ratio_ht)))
+                    generos_referencia = (
+                        cand_genres
+                        or ctx_genres
+                        or {g.lower() for g in current_track.semantic_profile.detected_genres}
+                    )
+                    familia = self._familia_bpm(generos_referencia)
+                    bpm_objetivo = max(
+                        55.0,
+                        min(190.0, bpm_a + self._ajuste_bpm_fase(session.party_phase, familia)),
+                    )
+                    tolerancia = max(4.0, bpm_a * 0.06)
+                    puntuacion_progresion = max(
+                        0.0,
+                        1.0 - abs(bpm_b - bpm_objetivo) / (tolerancia * 2.0),
+                    )
+                    bpm_score = 0.68 * compatibilidad_ritmica + 0.32 * puntuacion_progresion
                 harmonic_score = compatibilidad_camelot(
                     current_track.acoustic_profile.camelot_key,
                     cand.acoustic_profile.camelot_key,
@@ -156,6 +244,52 @@ class ServicioPuntuacionPistas:
 
         scored.sort(key=lambda s: s.total_score, reverse=True)
         return scored
+
+    @staticmethod
+    def _normalizar_etiqueta(texto: str) -> str:
+        return (
+            texto.strip().lower().replace("á", "a").replace("é", "e").replace("í", "i")
+            .replace("ó", "o").replace("ú", "u").replace("ñ", "n")
+        )
+
+    @classmethod
+    def _familia_bpm(cls, generos: set[str]) -> str:
+        texto = " ".join(cls._normalizar_etiqueta(genero) for genero in generos)
+        if any(
+            palabra in texto
+            for palabra in ("balada", "bolero", "pasillo", "acustico", "chill", "lo-fi", "romantic")
+        ):
+            return "suave"
+        if any(
+            palabra in texto
+            for palabra in ("regueton", "dancehall", "perreo", "electronica", "guaracha", "merengue", "cantico")
+        ):
+            return "intenso"
+        return "medio"
+
+    @staticmethod
+    def _ajuste_bpm_fase(fase: FaseFiesta, familia: str) -> float:
+        ajustes = {
+            "suave": {
+                FaseFiesta.WARMUP: 0.0,
+                FaseFiesta.BUILDUP: 1.0,
+                FaseFiesta.PEAK: 0.0,
+                FaseFiesta.COOLDOWN: -2.0,
+            },
+            "medio": {
+                FaseFiesta.WARMUP: 0.0,
+                FaseFiesta.BUILDUP: 2.0,
+                FaseFiesta.PEAK: 0.0,
+                FaseFiesta.COOLDOWN: -3.0,
+            },
+            "intenso": {
+                FaseFiesta.WARMUP: 0.0,
+                FaseFiesta.BUILDUP: 4.0,
+                FaseFiesta.PEAK: 1.0,
+                FaseFiesta.COOLDOWN: -4.0,
+            },
+        }
+        return ajustes.get(familia, ajustes["medio"]).get(fase, 0.0)
 
 
 class ServicioPlanificadorTransiciones:

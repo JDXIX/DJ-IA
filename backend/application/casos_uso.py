@@ -784,6 +784,12 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
                 )
             )
             s.advance_phase_if_auto()
+            pista_reproducida = (
+                self._track_repo.get_by_id(new_track_id)
+                if s.pending_pace == RitmoCambio.GRADUAL
+                else None
+            )
+            self._finalizar_cambio_gradual(s, pista_reproducida)
             self._prepared_track_id = None
             self._session_repo.save(s)
             self._cache_manager.aplicar_limite()
@@ -795,11 +801,12 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
 
     def _discover_best_candidate(self, session: Sesion, current_track: Optional[Pista]) -> Optional[Pista]:
         online = self._connectivity.esta_en_linea()
-        candidates: list[Pista] = []
+        candidates_por_origen: dict[tuple[str, str], Pista] = {}
+        pistas_omitidas = self._obtener_pistas_omitidas_recientes(session)
 
         if online:
             self._set_offline(False)
-            queries = self._build_discovery_queries(session)
+            queries = self._build_discovery_queries(session, current_track)
             for q in queries:
                 try:
                     found = self._youtube_source.search(q, max_results=6)
@@ -812,14 +819,16 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
                                 tr.title, tr.artist, query_hint=q
                             )
                             self._track_repo.save(tr)
-                        candidates.append(tr)
+                        clave = (tr.source_type.value, tr.external_id.strip().lower())
+                        candidates_por_origen.setdefault(clave, tr)
                 except Exception as exc:
                     logger.warning("Fallo consulta YouTube '%s': %s", q, exc)
-                if len(candidates) >= 12:
+                if len(candidates_por_origen) >= 12:
                     break
         else:
             self._set_offline(True)
 
+        candidates = list(candidates_por_origen.values())
         # Fallback a caché local o biblioteca local (RF-059)
         if not candidates:
             candidates = self._track_repo.list_cached_or_local()
@@ -851,24 +860,85 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
             current_track=current_track,
             candidates=filtered_candidates,
             enforce_auto_duration=online,
+            pistas_omitidas=pistas_omitidas,
         )
         return ranked[0].track if ranked else None
 
     @staticmethod
-    def _build_discovery_queries(session: Sesion) -> list[str]:
+    def _build_discovery_queries(
+        session: Sesion,
+        current_track: Optional[Pista] = None,
+    ) -> list[str]:
         ctx = session.context
         queries: list[str] = []
-        # Si el usuario especificó artistas (RN-16: puede ser un set completo de 1 artista)
-        for artist in ctx.artists[:3]:
-            queries.append(f"{artist} {ctx.mood} audio oficial")
-            queries.append(f"{artist} exitos")
-        for genre in ctx.genres[:3]:
-            queries.append(f"{genre} {ctx.mood} ecuador")
-            queries.append(f"{genre} {ctx.event_type}")
+        descriptores_fase = {
+            FaseFiesta.WARMUP: "entrada suave",
+            FaseFiesta.BUILDUP: "subida gradual",
+            FaseFiesta.PEAK: "bailable con energia",
+            FaseFiesta.COOLDOWN: "respiro tranquilo",
+        }
+        descriptor = descriptores_fase.get(session.party_phase, "")
+        artistas = list(ctx.artists[:2])
+        if not artistas and current_track and ctx.allow_artist_set and current_track.artist.strip():
+            artistas.append(current_track.artist.strip())
+        generos = list(ctx.genres[:3])
+        if not generos and current_track:
+            generos = list(current_track.semantic_profile.detected_genres[:3])
+
+        for artista in artistas:
+            queries.append(
+                f"{artista} {ctx.mood} {ctx.event_type} canciones {descriptor}".strip()
+            )
+        for genero in generos:
+            queries.append(
+                f"{genero} {ctx.mood} {ctx.event_type} {descriptor} audio".strip()
+            )
         if not queries:
-            queries.append(f"musica {ctx.event_type} {ctx.mood} ecuador")
-            queries.append(f"{ctx.mood} fiesta latina")
-        return queries[:4]
+            queries.extend(
+                (
+                    f"musica {ctx.event_type} {ctx.mood} {descriptor} audio".strip(),
+                    f"canciones para {ctx.event_type} {ctx.mood} {descriptor}".strip(),
+                )
+            )
+
+        unicas: list[str] = []
+        consultadas: set[str] = set()
+        for consulta in queries:
+            clave = " ".join(consulta.lower().split())
+            if clave and clave not in consultadas:
+                consultadas.add(clave)
+                unicas.append(consulta)
+        return unicas[:4]
+
+    def _obtener_pistas_omitidas_recientes(
+        self,
+        session: Sesion,
+        limite: int = 3,
+    ) -> list[Pista]:
+        identificadores: list[UUID] = []
+        vistos: set[UUID] = set()
+        reproducciones_recientes = 0
+        for evento in reversed(session.events):
+            if evento.action_type == "CONTEXT_CHANGED":
+                break
+            if evento.action_type == "PLAYED":
+                reproducciones_recientes += 1
+                if reproducciones_recientes >= 4:
+                    break
+            if (
+                evento.action_type == "SKIPPED"
+                and evento.track_id is not None
+                and evento.track_id not in vistos
+            ):
+                identificadores.append(evento.track_id)
+                vistos.add(evento.track_id)
+                if len(identificadores) >= limite:
+                    break
+        return [
+            pista
+            for identificador in identificadores
+            if (pista := self._track_repo.get_by_id(identificador)) is not None
+        ]
 
     def _ensure_track_ready(self, track: Pista, pinned: bool) -> tuple[str, Pista]:
         cached = self._cache_manager.obtener_ruta_cache(track.track_id)
@@ -893,6 +963,23 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
             self._track_repo.save(track)
 
         return wav_path, track
+
+    def _finalizar_cambio_gradual(
+        self,
+        sesion: Sesion,
+        pista_reproducida: Optional[Pista],
+    ) -> None:
+        if sesion.pending_pace == RitmoCambio.AS_SOON_AS_POSSIBLE:
+            sesion.pending_pace = None
+            return
+        if sesion.pending_pace != RitmoCambio.GRADUAL or pista_reproducida is None:
+            return
+        perfil = pista_reproducida.acoustic_profile
+        if perfil is None:
+            return
+        objetivo = self._scoring.target_energy_for_session(sesion)
+        if abs(perfil.energy_score - objetivo) <= 0.08:
+            sesion.pending_pace = None
 
     def _buscar_alternativa_sin_drm(self, pista: Pista) -> Optional[Pista]:
         if pista.source_type != TipoFuentePista.YOUTUBE or self._soundcloud_source is None:

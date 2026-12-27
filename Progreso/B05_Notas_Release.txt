@@ -1,0 +1,13 @@
+DJ IA - Notas de Release Bloque B05 (v1.4)
+
+Resumen de mejoras de inteligencia musical, progresion de fases y narrativa (rama main, tag b05-v1.4):
+
+- Progresion automatica de fases adaptada a intensidad, evento y ambiente (los perfiles tranquilos no entran en Pico y las fases bloqueadas manualmente se respetan siempre).
+- Puntuacion de recomendaciones con evolucion natural de BPM por fase y familia de genero (subida en Buildup, estabilidad en Pico y descenso en Respiro sin perder compatibilidad ritmica).
+- Suavizado acotado para cambios de contexto en modo Gradual (liberandose al alcanzar el objetivo) manteniendo respuesta inmediata en modo Lo Antes Posible.
+- Reaccion gradual a omisiones recientes (SKIPPED) ajustando peso de artista, genero y energia dentro de la sesion actual y reiniciandose al cambiar de contexto.
+- Sugerencias personalizadas para situaciones cotidianas y consultas automaticas contextualizadas con fase y evento, con deduplicacion por fuente e identificador sin alterar busquedas manuales.
+- Suite de pruebas automatizadas ampliada a 27 de 27 pruebas aprobadas en pytest (incluyendo aislamiento de dominio y 8 pruebas nuevas deterministas de B05) y compilacion de produccion del frontend sin errores.
+- Nota de validacion: este bloque queda verificado de forma automatizada; la calibracion audible en parlantes reales queda diferida a B08 por decision del usuario.
+
+Siguiente bloque planificado (B06): cabina DJ interactiva estilo VirtualDJ (2 discos giratorios Deck A y B, formas de onda enfrentadas con cueIn, cueOut y drop, consola central con medidores VU y crossfader, loops rapidos y cuadricula de pads de Audio FX como Bocina, Sirena, Impacto, Subida, Freno Vinilo y Transicion).

@@ -87,6 +87,45 @@ EVENT_EXTRA: dict[str, dict[str, list[str]]] = {
     },
 }
 
+EVENTOS_PERSONALIZADOS: dict[str, dict[str, list[str]]] = {
+    "desayuno": {
+        "genres": ["Acústico Latino", "Pop Suave", "Bolero", "Salsa Romántica"],
+        "artists": ["Natalia Lafourcade", "Julio Jaramillo", "Carla Morrison"],
+    },
+    "manana": {
+        "genres": ["Acústico Latino", "Pop Suave", "Bolero", "Pasillo / Nacional"],
+        "artists": ["Natalia Lafourcade", "Julio Jaramillo", "Jorge Drexler"],
+    },
+    "entrenar": {
+        "genres": ["Reguetón", "Dancehall", "Electrónica / Guaracha", "Rock Latino"],
+        "artists": ["Jombriel", "Feid", "Karol G", "Bad Bunny"],
+    },
+    "ejercicio": {
+        "genres": ["Dancehall", "Reguetón", "Rock Latino", "Electrónica"],
+        "artists": ["Feid", "Karol G", "Jombriel", "Bad Bunny"],
+    },
+    "gimnasio": {
+        "genres": ["Reguetón", "Dancehall", "Electrónica / Guaracha", "Rock"],
+        "artists": ["Jombriel", "Feid", "Karol G", "Bad Bunny"],
+    },
+    "manejar": {
+        "genres": ["Pop Latino", "Rock en Español", "Salsa", "Vallenato"],
+        "artists": ["Soda Stereo", "Andrés Calamaro", "Grupo Niche", "Marqués"],
+    },
+    "asado": {
+        "genres": ["Cumbia", "Vallenato", "Salsa", "Merengue"],
+        "artists": ["Don Medardo y sus Players", "Grupo Niche", "Binomio de Oro"],
+    },
+    "trabajo": {
+        "genres": ["Lo-Fi / Chill", "Acústico Latino", "Pop Suave", "Jazz Latino"],
+        "artists": ["Jorge Drexler", "Natalia Lafourcade", "Carla Morrison"],
+    },
+    "estudio": {
+        "genres": ["Lo-Fi / Chill", "Acústico Latino", "Instrumental", "Pop Suave"],
+        "artists": ["Jorge Drexler", "Natalia Lafourcade", "Carla Morrison"],
+    },
+}
+
 KEYWORD_GENRES = {
     "regueton": "Reguetón",
     "reggaeton": "Reguetón",
@@ -462,24 +501,64 @@ class AdaptadorAnalizadorAudio(IAudioAnalyzerPort):
         mood_key = self._norm(mood)
 
         base = MOOD_CATALOG.get(mood_key, MOOD_CATALOG["alegre"])
-        genres = list(base["genres"])
-        artists = list(base["artists"])
+        extras = [
+            datos
+            for palabra, datos in EVENT_EXTRA.items()
+            if palabra in ev_key
+        ]
+        extras.extend(
+            datos
+            for palabra, datos in EVENTOS_PERSONALIZADOS.items()
+            if palabra in ev_key and datos not in extras
+        )
 
-        extra = EVENT_EXTRA.get(ev_key)
-        if extra:
-            for g in extra["genres"]:
-                if g not in genres:
-                    genres.append(g)
-            for a in extra["artists"]:
-                if a not in artists:
-                    artists.append(a)
+        intensidad = self._norm(intensity)
+        ambiente_suave = any(
+            palabra in mood_key for palabra in ("tranquil", "relaj", "seren", "suave", "chill", "nostalg")
+        )
+        ambiente_intenso = any(
+            palabra in mood_key for palabra in ("energet", "intens", "bailable", "fiest")
+        )
+        evento_suave = any(
+            palabra in ev_key for palabra in ("desayuno", "manana", "trabajo", "estudio", "manejar", "yoga")
+        )
+        evento_intenso = any(
+            palabra in ev_key for palabra in ("fiesta", "deporte", "entrenar", "gimnasio", "discoteca")
+        )
+        if intensidad == "calm" or (
+            intensidad == "automatic" and (ambiente_suave or (not ambiente_intenso and evento_suave))
+        ):
+            perfil_intensidad = MOOD_CATALOG["tranquilo"]
+        elif intensidad == "high" or (
+            intensidad == "automatic" and (ambiente_intenso or (not ambiente_suave and evento_intenso))
+        ):
+            perfil_intensidad = MOOD_CATALOG["energetico"]
+        else:
+            perfil_intensidad = None
+
+        generos: list[str] = []
+        artistas: list[str] = []
+
+        def agregar_preferencias(datos: dict[str, list[str]]) -> None:
+            for genero in datos["genres"]:
+                if genero not in generos:
+                    generos.append(genero)
+            for artista in datos["artists"]:
+                if artista not in artistas:
+                    artistas.append(artista)
+
+        for extra in extras:
+            agregar_preferencias(extra)
+        if perfil_intensidad:
+            agregar_preferencias(perfil_intensidad)
+        agregar_preferencias(base)
 
         return {
             "event_type": event_type,
             "mood": mood,
             "intensity": intensity,
-            "genres": genres[:8],
-            "artists": artists[:8],
+            "genres": generos[:8],
+            "artists": artistas[:8],
             "region_default": "Latinoamérica / Ecuador (abierto a cualquier género o idioma)",
         }
 

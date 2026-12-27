@@ -4,6 +4,25 @@
 
 ---
 
+## B05 — Inteligencia Musical, Fases y Narrativa
+- **Estado:** CERRADO — publicado en `main` con tag inmutable `b05-v1.4` *(verificado automáticamente; calibración audible diferida a `B08` por decisión del usuario)*
+- **Período:** 2026-12-26 a 2026-12-26
+- **Tag Git:** `b05-v1.4`
+- **Bitácora:** `Progreso/Bitacora/B05_Desarrollo_2026-12-26_007.md`
+- **Qué se pidió:** afinar progresión de fases adaptable a cualquier situación, escalado natural de BPM por bloques de género, reacción a omisiones y mejora de búsqueda YouTube.
+- **Qué se hizo:**
+  - Tramos de fase automáticos adaptados a intensidad/evento/ambiente evitando `PEAK` en perfiles tranquilos (`backend/domain/entidades.py`).
+  - Puntuación de BPM según fase y familia de género, cambio gradual acotado (`GRADUAL`) y penalización progresiva por omisiones recientes reiniciada al cambiar contexto (`backend/domain/servicios.py`).
+  - Sugerencias personalizadas por situación/intensidad, consultas automáticas contextualizadas con fase/evento y deduplicación por fuente/ID (`backend/application/casos_uso.py`, `backend/infrastructure/adaptador_analizador_audio.py`).
+  - Fixes previos integrados en `main` (`adaa9c5`): bypass transparente de EQ/FX + limitador limpio (validado audiblemente por el usuario), `Cache-Control: no-store` en `index.html` y recuperación de sesión en pausa con recarga automática al reanudar.
+  - Suite `pytest` ampliada a `27/27 PASSED` y `npm.cmd run build` en `0` errores; auditoría AST limpia.
+- **Decisiones clave:** `DEC-020` (ver `_Conocimiento/Registro_Decisiones.md`).
+- **Advertencias / deuda conocida para `B06`–`B08`:**
+  - Calibración audible de pesos/ritmos de fase y relevancia en red real de YouTube diferida a `B08`.
+  - El feedback de omisiones es por sesión; el aprendizaje persistente restablecible corresponde a `B07`.
+
+---
+
 ## B04 — Mezclas Creativas: FX, Loops, Sampler y Stems
 - **Estado:** CERRADO — publicado en `main` con tag inmutable `b04-v1.3` *(verificado automáticamente; validación audible real diferida a `B08` por decisión del usuario)*
 - **Período:** 2026-12-26 a 2026-12-26

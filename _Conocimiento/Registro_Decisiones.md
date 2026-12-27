@@ -1,7 +1,7 @@
 # DJ IA — Registro Global de Decisiones Técnicas (`DEC-NNN`)
 
 > Numeración única y correlativa para todo el proyecto (nunca se reinicia). Permite rastrear desde cualquier bloque futuro por qué se tomó una decisión en bloques anteriores.
-> **Próximo consecutivo:** `DEC-020`
+> **Próximo consecutivo:** `DEC-021`
 
 ---
 
@@ -118,3 +118,9 @@
 - **Contexto:** La separación de audio debe funcionar en CPU sin imponer dependencias neuronales ni acumular directorios de resultados en la caché.
 - **Decisión:** Mantener HPSS como método local predeterminado; ofrecer Demucs solo por solicitud explícita y sin convertirlo en dependencia obligatoria. Guardar resultados bajo la caché, conservar el último resultado correcto, eliminarlo al generar uno nuevo correctamente o al cerrar el proceso, y preservar el resultado previo si una separación nueva falla.
 - **Justificación:** Reutiliza las herramientas ya instaladas, mantiene los costes obligatorios en cero y limita residuos sin bloquear los locks de sesión, volumen ni audio durante el procesamiento.
+
+### [DEC-020] Progresión musical contextual y respuesta gradual a omisiones
+- **Bloque:** `B05` | **Fecha:** 2026-12-26 | **Estado:** Aprobada por el usuario y aplicada en desarrollo
+- **Contexto:** La evolución fija por cantidad de pistas y el incentivo genérico de BPM no representaban contextos tranquilos, narrativas de energía ni el feedback de omisiones.
+- **Decisión:** Adaptar las fases automáticas a intensidad, evento y ambiente; mantener el Pico fuera de perfiles automáticos tranquilos. Puntuar BPM según fase y familia de género, suavizar el cambio gradual de energía en pasos acotados, y aplicar penalizaciones ligeras que aumentan con omisiones recientes de artistas/géneros, reiniciadas al cambiar contexto. Afinar las búsquedas automáticas con contexto/fase y deduplicar resultados por fuente e identificador.
+- **Justificación:** Reutiliza perfiles acústicos, contexto y eventos existentes, no agrega dependencias ni migraciones, y deja intactas las búsquedas manuales y las decisiones explícitas del usuario.
