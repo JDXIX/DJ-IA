@@ -10,36 +10,36 @@ from datetime import datetime, timezone
 from typing import Any, Iterator, Optional
 from uuid import UUID, uuid4
 
-from backend.application.ports import (
+from backend.application.puertos import (
     IDecisionLogRepository,
     IPresetAndHistoryRepository,
     ISessionRepository,
     ITrackRepository,
 )
-from backend.domain.entities import (
-    AudioCacheEntry,
-    QueueItem,
-    Session,
-    SessionEvent,
-    Track,
-    TransitionPlan,
+from backend.domain.entidades import (
+    EntradaCacheAudio,
+    ElementoCola,
+    Sesion,
+    EventoSesion,
+    Pista,
+    PlanTransicion,
 )
-from backend.domain.value_objects import (
-    AcousticProfile,
-    AvailabilityStatus,
-    ChangePace,
-    IntensityLevel,
-    InternalJump,
-    LoudnessProfile,
-    MusicalContext,
-    PartyPhase,
-    QueueItemOrigin,
-    SemanticProfile,
-    SessionStatus,
-    TrackSection,
-    TrackSourceType,
-    TransitionPoint,
-    TransitionStrategy,
+from backend.domain.objetos_valor import (
+    PerfilAcustico,
+    EstadoDisponibilidad,
+    RitmoCambio,
+    NivelIntensidad,
+    SaltoInterno,
+    PerfilSonoridad,
+    ContextoMusical,
+    FaseFiesta,
+    OrigenElementoCola,
+    PerfilSemantico,
+    EstadoSesion,
+    SeccionPista,
+    TipoFuentePista,
+    PuntoTransicion,
+    EstrategiaTransicion,
 )
 
 
@@ -51,7 +51,7 @@ def _parse_dt(val: str) -> datetime:
     return datetime.fromisoformat(val)
 
 
-class SQLiteRepository(
+class RepositorioSQLite(
     ISessionRepository,
     ITrackRepository,
     IDecisionLogRepository,
@@ -218,14 +218,14 @@ class SQLiteRepository(
     # ==================== Save dispatch ====================
 
     def save(self, obj: Any) -> None:
-        if isinstance(obj, Session):
+        if isinstance(obj, Sesion):
             self._save_session(obj)
-        elif isinstance(obj, Track):
+        elif isinstance(obj, Pista):
             self._save_track(obj)
         else:
-            raise TypeError(f"Tipo no soportado en SQLiteRepository.save: {type(obj)}")
+            raise TypeError(f"Tipo no soportado en RepositorioSQLite.save: {type(obj)}")
 
-    def _save_session(self, session: Session) -> None:
+    def _save_session(self, session: Sesion) -> None:
         plan_json = None
         if session.active_transition_plan is not None:
             p = session.active_transition_plan
@@ -349,7 +349,7 @@ class SQLiteRepository(
                     ),
                 )
 
-    def get_active(self) -> Optional[Session]:
+    def get_active(self) -> Optional[Sesion]:
         with self._lock, self._connect() as conn:
             row = conn.execute(
                 "SELECT * FROM sessions WHERE status NOT IN ('ENDED') ORDER BY updated_at DESC LIMIT 1"
@@ -366,12 +366,12 @@ class SQLiteRepository(
                 return self._hydrate_session(conn, s_row)
             return None
 
-    def _hydrate_session(self, conn: sqlite3.Connection, row: sqlite3.Row) -> Session:
+    def _hydrate_session(self, conn: sqlite3.Connection, row: sqlite3.Row) -> Sesion:
         sid = UUID(row["session_id"])
-        ctx = MusicalContext(
+        ctx = ContextoMusical(
             event_type=row["event_type"],
             mood=row["mood"],
-            intensity=IntensityLevel(row["intensity"]),
+            intensity=NivelIntensidad(row["intensity"]),
             genres=tuple(json.loads(row["genres_json"])),
             artists=tuple(json.loads(row["artists_json"])),
             allow_artist_set=bool(row["allow_artist_set"]),
@@ -380,11 +380,11 @@ class SQLiteRepository(
             "SELECT * FROM queue_items WHERE session_id = ? ORDER BY position ASC", (str(sid),)
         ).fetchall()
         queue = [
-            QueueItem(
+            ElementoCola(
                 item_id=UUID(qr["item_id"]),
                 track_id=UUID(qr["track_id"]),
                 position=int(qr["position"]),
-                origin=QueueItemOrigin(qr["origin"]),
+                origin=OrigenElementoCola(qr["origin"]),
                 confirmed_by_user=bool(qr["confirmed_by_user"]),
                 added_at=_parse_dt(qr["added_at"]),
             )
@@ -394,7 +394,7 @@ class SQLiteRepository(
             "SELECT * FROM session_events WHERE session_id = ? ORDER BY occurred_at ASC", (str(sid),)
         ).fetchall()
         events = [
-            SessionEvent(
+            EventoSesion(
                 event_id=UUID(er["event_id"]),
                 track_id=UUID(er["track_id"]) if er["track_id"] else None,
                 action_type=er["action_type"],
@@ -407,13 +407,13 @@ class SQLiteRepository(
         if row["transition_plan_json"]:
             pd = json.loads(row["transition_plan_json"])
             ij = pd.get("internal_jump")
-            plan = TransitionPlan(
+            plan = PlanTransicion(
                 plan_id=UUID(pd["plan_id"]),
                 from_track_id=UUID(pd["from_track_id"]),
                 to_track_id=UUID(pd["to_track_id"]),
-                strategy=TransitionStrategy(pd["strategy"]),
-                out_point=TransitionPoint(**pd["out_point"]),
-                in_point=TransitionPoint(**pd["in_point"]),
+                strategy=EstrategiaTransicion(pd["strategy"]),
+                out_point=PuntoTransicion(**pd["out_point"]),
+                in_point=PuntoTransicion(**pd["in_point"]),
                 tempo_adjust_ratio=float(pd["tempo_adjust_ratio"]),
                 target_duration_seconds=int(pd["target_duration_seconds"]),
                 reason=pd["reason"],
@@ -421,22 +421,22 @@ class SQLiteRepository(
                 use_hpf_sweep=bool(pd.get("use_hpf_sweep", False)),
                 use_echo_out=bool(pd.get("use_echo_out", False)),
                 use_vocal_blend=bool(pd.get("use_vocal_blend", False)),
-                internal_jump=InternalJump(**ij) if ij else None,
+                internal_jump=SaltoInterno(**ij) if ij else None,
             )
         phase_str = row["party_phase"] if "party_phase" in row.keys() and row["party_phase"] else "WARMUP"
         phase_locked = bool(row["phase_locked"]) if "phase_locked" in row.keys() else False
-        return Session(
+        return Sesion(
             session_id=sid,
-            status=SessionStatus(row["status"]),
+            status=EstadoSesion(row["status"]),
             context=ctx,
-            party_phase=PartyPhase(phase_str),
+            party_phase=FaseFiesta(phase_str),
             phase_locked=phase_locked,
             active_deck=row["active_deck"],
             current_track_id=UUID(row["current_track_id"]) if row["current_track_id"] else None,
             master_volume=float(row["master_volume"]),
             muted=bool(row["muted"]),
             offline_mode=bool(row["offline_mode"]),
-            pending_pace=ChangePace(row["pending_pace"]) if row["pending_pace"] else None,
+            pending_pace=RitmoCambio(row["pending_pace"]) if row["pending_pace"] else None,
             started_at=_parse_dt(row["started_at"]),
             updated_at=_parse_dt(row["updated_at"]),
             queue=queue,
@@ -446,7 +446,7 @@ class SQLiteRepository(
 
     # ==================== ITrackRepository ====================
 
-    def _save_track(self, track: Track) -> None:
+    def _save_track(self, track: Pista) -> None:
         with self._lock, self._connect() as conn:
             conn.execute(
                 """
@@ -537,7 +537,7 @@ class SQLiteRepository(
                 ),
             )
 
-    def get_by_external(self, source_type: str, external_id: str) -> Optional[Track]:
+    def get_by_external(self, source_type: str, external_id: str) -> Optional[Pista]:
         with self._lock, self._connect() as conn:
             row = conn.execute(
                 "SELECT * FROM tracks WHERE source_type = ? AND external_id = ?",
@@ -545,12 +545,12 @@ class SQLiteRepository(
             ).fetchone()
             return self._hydrate_track(conn, row) if row else None
 
-    def list_all(self, limit: int = 200) -> list[Track]:
+    def list_all(self, limit: int = 200) -> list[Pista]:
         with self._lock, self._connect() as conn:
             rows = conn.execute("SELECT * FROM tracks LIMIT ?", (limit,)).fetchall()
             return [self._hydrate_track(conn, r) for r in rows]
 
-    def list_cached_or_local(self) -> list[Track]:
+    def list_cached_or_local(self) -> list[Pista]:
         with self._lock, self._connect() as conn:
             rows = conn.execute(
                 """
@@ -564,23 +564,23 @@ class SQLiteRepository(
                 t
                 for t in tracks
                 if (t.cache_entry and os.path.isfile(t.cache_entry.local_file_path))
-                or (t.source_type == TrackSourceType.LOCAL_FILE and os.path.isfile(t.external_id))
+                or (t.source_type == TipoFuentePista.LOCAL_FILE and os.path.isfile(t.external_id))
             ]
 
-    def _hydrate_track(self, conn: sqlite3.Connection, row: sqlite3.Row) -> Track:
+    def _hydrate_track(self, conn: sqlite3.Connection, row: sqlite3.Row) -> Pista:
         tid = UUID(row["track_id"])
         pr = conn.execute("SELECT * FROM musical_profiles WHERE track_id = ?", (str(tid),)).fetchone()
         cr = conn.execute("SELECT * FROM cache_entries WHERE track_id = ?", (str(tid),)).fetchone()
 
         acoustic = None
         loudness = None
-        semantic = SemanticProfile()
+        semantic = PerfilSemantico()
         if pr is not None:
             if pr["bpm"] is not None:
                 raw_sections = json.loads(pr["sections_json"] or "[]") if "sections_json" in pr.keys() else []
-                sections = tuple(TrackSection(**s) for s in raw_sections)
+                sections = tuple(SeccionPista(**s) for s in raw_sections)
                 downbeats = tuple(json.loads(pr["downbeats_json"] or "[]")) if "downbeats_json" in pr.keys() else ()
-                acoustic = AcousticProfile(
+                acoustic = PerfilAcustico(
                     bpm=float(pr["bpm"]),
                     rhythm_stability=float(pr["rhythm_stability"] or 0.0),
                     energy_score=float(pr["energy_score"] or 0.5),
@@ -593,12 +593,12 @@ class SQLiteRepository(
                     cue_out_seconds=float(pr["cue_out_seconds"] or 0.0),
                 )
             if pr["integrated_lufs"] is not None:
-                loudness = LoudnessProfile(
+                loudness = PerfilSonoridad(
                     integrated_lufs=float(pr["integrated_lufs"]),
                     true_peak_db=float(pr["true_peak_db"] or -1.0),
                     gain_adjustment_db=float(pr["gain_adjustment_db"] or 0.0),
                 )
-            semantic = SemanticProfile(
+            semantic = PerfilSemantico(
                 detected_genres=tuple(json.loads(pr["detected_genres_json"] or "[]")),
                 detected_moods=tuple(json.loads(pr["detected_moods_json"] or "[]")),
                 region_tag=pr["region_tag"] or "LATAM_EC",
@@ -607,7 +607,7 @@ class SQLiteRepository(
 
         cache_entry = None
         if cr is not None:
-            cache_entry = AudioCacheEntry(
+            cache_entry = EntradaCacheAudio(
                 cache_id=UUID(cr["cache_id"]),
                 local_file_path=cr["local_file_path"],
                 size_bytes=int(cr["size_bytes"]),
@@ -615,15 +615,15 @@ class SQLiteRepository(
                 pinned_for_playback=bool(cr["pinned_for_playback"]),
             )
 
-        return Track(
+        return Pista(
             track_id=tid,
-            source_type=TrackSourceType(row["source_type"]),
+            source_type=TipoFuentePista(row["source_type"]),
             external_id=row["external_id"],
             title=row["title"],
             artist=row["artist"],
             duration_seconds=int(row["duration_seconds"]),
             thumbnail_url=row["thumbnail_url"] or "",
-            availability=AvailabilityStatus(row["availability"]),
+            availability=EstadoDisponibilidad(row["availability"]),
             acoustic_profile=acoustic,
             semantic_profile=semantic,
             loudness=loudness,
@@ -661,7 +661,7 @@ class SQLiteRepository(
 
     # ==================== IPresetAndHistoryRepository (RF-011, RF-056) ====================
 
-    def save_preset(self, name: str, context: MusicalContext) -> dict[str, Any]:
+    def guardar_preajuste(self, name: str, context: ContextoMusical) -> dict[str, Any]:
         pid = str(uuid4())
         now = _iso(datetime.now(timezone.utc))
         with self._lock, self._connect() as conn:
@@ -696,7 +696,7 @@ class SQLiteRepository(
             "created_at": now,
         }
 
-    def list_presets(self) -> list[dict[str, Any]]:
+    def listar_preajustes(self) -> list[dict[str, Any]]:
         with self._lock, self._connect() as conn:
             rows = conn.execute("SELECT * FROM favorite_presets ORDER BY created_at DESC").fetchall()
             return [
@@ -716,12 +716,12 @@ class SQLiteRepository(
                 for r in rows
             ]
 
-    def delete_preset(self, preset_id: str) -> bool:
+    def eliminar_preajuste(self, preset_id: str) -> bool:
         with self._lock, self._connect() as conn:
             cur = conn.execute("DELETE FROM favorite_presets WHERE preset_id = ?", (preset_id,))
             return cur.rowcount > 0
 
-    def save_session_summary(self, session: Session, top_artists: list[str]) -> dict[str, Any]:
+    def save_session_summary(self, session: Sesion, top_artists: list[str]) -> dict[str, Any]:
         sid = str(uuid4())
         played = sum(1 for e in session.events if e.action_type == "PLAYED")
         skipped = sum(1 for e in session.events if e.action_type == "SKIPPED")

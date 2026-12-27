@@ -6,19 +6,19 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from backend.domain.value_objects import ChangePace, IntensityLevel, MusicalContext, PartyPhase, QueueItemOrigin
+from backend.domain.objetos_valor import RitmoCambio, NivelIntensidad, ContextoMusical, FaseFiesta, OrigenElementoCola
 
 
 class ContextDTO(BaseModel):
     event_type: str = Field(..., min_length=1, max_length=80)
     mood: str = Field(..., min_length=1, max_length=80)
-    intensity: IntensityLevel = IntensityLevel.MODERATE
+    intensity: NivelIntensidad = NivelIntensidad.MODERATE
     genres: list[str] = Field(default_factory=list)
     artists: list[str] = Field(default_factory=list)
     allow_artist_set: bool = True
 
-    def to_domain(self) -> MusicalContext:
-        return MusicalContext(
+    def to_domain(self) -> ContextoMusical:
+        return ContextoMusical(
             event_type=self.event_type.strip(),
             mood=self.mood.strip(),
             intensity=self.intensity,
@@ -37,7 +37,7 @@ class StartSessionRequest(BaseModel):
 
 class AddQueueRequest(BaseModel):
     track_id: UUID
-    origin: QueueItemOrigin
+    origin: OrigenElementoCola
     confirmed_by_user: bool = False
 
 
@@ -47,7 +47,7 @@ class ReorderQueueRequest(BaseModel):
 
 class ChangeContextRequest(BaseModel):
     context: ContextDTO
-    pace: ChangePace
+    pace: RitmoCambio
 
 
 class VolumeRequest(BaseModel):
@@ -56,7 +56,7 @@ class VolumeRequest(BaseModel):
 
 
 class PhaseRequest(BaseModel):
-    phase: Optional[PartyPhase] = None
+    phase: Optional[FaseFiesta] = None
     locked: bool = True
 
 

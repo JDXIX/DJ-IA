@@ -1,28 +1,27 @@
 # DJ IA — Estado de Desarrollo (Foto Viva)
 
-- **Bloque activo:** `B02` — Fluidez, Rendimiento y Código 100 % Español Latino *(en curso)*
-- **Último bloque cerrado:** `B01` — Base Funcional v1.0 (tag `b01-v1.0` en `main`)
-- **Fase actual:** Arranque de `B02` — soporte configurable de `extractor_args` en `YouTubeAdapter` implementado y probado en unitarias (`8/8 PASSED`); pendiente validación en vivo y fases principales de rendimiento y refactor `DEC-016`
-- **Bitácoras registradas:** `B01_Desarrollo_2026-12-24_001.md`, `B01_Desarrollo_2026-12-26_002.md`, `B02_Desarrollo_2026-12-26_003.md`
-- **Próximo consecutivo de bitácora:** `004`
-- **Próximo consecutivo de decisión:** `DEC-017`
+- **Bloque activo:** `B03` — Motor DJ Real: Mesa Colapsable, Pedalboard y Multi-Fuente *(listo para iniciar)*
+- **Último bloque cerrado:** `B02` — Fluidez, Rendimiento y Código 100 % Español Latino (tag `b02-v1.1` en `main`)
+- **Fase actual:** `B02` **CERRADO** (verificado automáticamente: `10/10 PASSED` en `pytest` y `npm.cmd run build` con 0 errores; validación audible en parlantes reales diferida a `B08` por decisión del usuario). Listo para iniciar `B03`.
+- **Bitácoras registradas:** `B01_Desarrollo_2026-12-24_001.md`, `B01_Desarrollo_2026-12-26_002.md`, `B02_Desarrollo_2026-12-26_003.md`, `B02_Desarrollo_2026-12-26_004.md`
+- **Próximo consecutivo de bitácora:** `005`
+- **Próximo consecutivo de decisión:** `DEC-018`
 
 ---
 
-## Actividades completadas y verificadas (`B01`)
-- Especificación `requisitos.md` v2.0 (`RF-001`–`RF-062`, `RN-01`–`RN-16`, `RNF-01`–`RNF-10`, `HU-01`–`HU-10`).
-- Diseño técnico `diseno.md` y 5 diagramas UML 2.5 en SVG puro + PNG 4K auditados en `docs/diagramas/`.
-- Prueba de factibilidad real en Windows (`FFmpeg 9.1` con `librubberband`, `yt-dlp`, `librosa`, `pyloudnorm`, `sounddevice`).
-- Backend DDD + Clean Architecture 4 capas (`backend/`), SQLite ACID (9 tablas), motor DSP doble deck 100 % CPU, frontend React + TypeScript (`frontend/dist/`), lanzadores portables ASCII (`instalar_dj_ia.ps1`, `iniciar_dj_ia.ps1`) y suite `pytest` (`7/7 PASSED`).
-- Publicación inicial en GitHub (`https://github.com/JDXIX/DJ-IA`, commit `d2ab11f`) con `README.md`.
-- Gobernanza por bloques instalada (`_Conocimiento/`, `_Plantillas/`, `Progreso/`).
+## Actividades completadas y verificadas (`B02`)
+- **Extracción YouTube (`DEC-011`):** soporte configurable de `extractor_args` (`['mweb', 'web_embedded']` por defecto) en `backend/infrastructure/adaptador_youtube.py` (`AdaptadorYouTube.construir_opciones_descarga`) con reintentos multi-cliente y manejo controlado de DRM.
+- **Rendimiento y desacople de locks (`DEC-017`):**
+  - Descarga y análisis inicial movidos fuera del lock de estado en `backend/application/casos_uso.py`.
+  - `_lock_volumen` separado del lock principal en `backend/infrastructure/adaptador_motor_audio.py`.
+  - Precalentamiento JIT de `librosa`/`numba` en hilo secundario `daemon=True` al arrancar la app (`backend/infrastructure/adaptador_analizador_audio.py`, `backend/main.py`).
+- **Código en español latino (`DEC-016`):** los 14 módulos de `backend/`, clases principales, tipos en `frontend/src/` y documentación (`README.md`, `diseno.md`, `_Conocimiento/Patrones_DJ_IA.md`) renombrados y estandarizados en español latino ASCII limpio sin romper contratos HTTP/WS.
+- **Verificación automatizada:** `pytest` `10/10 PASSED` (incluyendo aislamiento AST de `backend/domain/`), `npm.cmd run build` 0 errores, 0 identificadores no-ASCII y 0 fugas de rutas locales de Windows.
+- **Validación audible diferida:** por decisión del usuario, la validación audible real en parlantes se realizará de forma integral en `B08`.
 
-## Avances verificados en `B02` (en curso)
-- Soporte configurable de `extractor_args` (`player_client` por defecto `['mweb', 'web_embedded']`) agregado en `backend/infrastructure/youtube_adapter.py` (`YouTubeAdapter.construir_opciones_descarga`) sin alterar el manejo de errores (`UNAVAILABLE` + `RuntimeError`).
-- Prueba unitaria agregada en `tests/test_dj_ia.py` (`8/8 PASSED` en `13.20 s`). Pendiente validar en vivo contra videos reales de YouTube.
-
-## Punto exacto de continuación (`B02`)
-1. Probar en vivo la descarga con `['mweb', 'web_embedded']` y confirmar en parlantes reales las correcciones de volumen/echo/filtro anti-mixes largos.
-2. Ejecutar **Fase A (`B02`)**: desacoplar *locks* del hilo de audio/UI, acelerar arranque en frío (`librosa`/`numba`) y blindar filtros de búsqueda YouTube.
-3. Ejecutar **Fase B (`B02`)**: refactorizar identificadores, comentarios, docstrings y etiquetas UI a 100 % español latino (`DEC-016`) manteniendo `pytest` y `npm.cmd run build` en verde.
-4. Validar sesión continua fluida de 30+ min antes de pasar a `B03` (`Spotify Pedalboard`, mesa DJ colapsable, multi-fuente anti-DRM) y `B04` (mezclas creativas tipo TikTok).
+## Punto exacto de continuación (`B03`)
+1. Evaluar e instalar `Spotify Pedalboard` ($0, C++, CPU Windows Python 3.11) según `DEC-015` para EQ de 3 bandas, filtros HPF/LPF resonantes y Echo-Out/Reverb sincronizados al BPM.
+2. Mejorar la sincronización de fase al *sample* entre decks en `backend/infrastructure/adaptador_motor_audio.py`.
+3. Implementar la mesa DJ virtual colapsable con barra de *seek*/progreso y controles en vivo (`RF-063`, `DEC-014`).
+4. Implementar resolución automática multi-fuente ante DRM (`RF-019`: YouTube Audio/Letra y respaldo `scsearch:` SoundCloud vía `yt-dlp`).
+5. Mantener `backend/domain/` con 0 imports externos, todo código nuevo en español latino ASCII limpio, `pytest` y `npm.cmd run build` en verde.

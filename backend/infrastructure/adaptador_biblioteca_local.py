@@ -7,15 +7,15 @@ from uuid import uuid4
 
 import soundfile as sf
 
-from backend.application.ports import IMediaSourcePort
-from backend.domain.entities import Track
-from backend.domain.value_objects import AvailabilityStatus, TrackSourceType
-from .ffmpeg_locator import find_ffmpeg_binary
+from backend.application.puertos import IMediaSourcePort
+from backend.domain.entidades import Pista
+from backend.domain.objetos_valor import EstadoDisponibilidad, TipoFuentePista
+from .localizador_ffmpeg import find_ffmpeg_binary
 
 AUDIO_EXTS = {".mp3", ".wav", ".flac", ".m4a", ".ogg"}
 
 
-class LocalLibraryAdapter(IMediaSourcePort):
+class AdaptadorBibliotecaLocal(IMediaSourcePort):
     def __init__(self, music_dir: str, ffmpeg_path: str | None = None) -> None:
         self._music_dir = music_dir
         os.makedirs(self._music_dir, exist_ok=True)
@@ -26,9 +26,9 @@ class LocalLibraryAdapter(IMediaSourcePort):
             except FileNotFoundError:
                 self._ffmpeg = None
 
-    def search(self, query: str, max_results: int = 10) -> list[Track]:
+    def search(self, query: str, max_results: int = 10) -> list[Pista]:
         q = query.lower().strip()
-        results: list[Track] = []
+        results: list[Pista] = []
         if not os.path.isdir(self._music_dir):
             return results
 
@@ -44,21 +44,21 @@ class LocalLibraryAdapter(IMediaSourcePort):
                 artist, title = self._parse_filename(stem)
                 dur = self._probe_duration(full_path)
                 results.append(
-                    Track(
+                    Pista(
                         track_id=uuid4(),
-                        source_type=TrackSourceType.LOCAL_FILE,
+                        source_type=TipoFuentePista.LOCAL_FILE,
                         external_id=full_path,
                         title=title,
                         artist=artist,
                         duration_seconds=dur,
-                        availability=AvailabilityStatus.MIXABLE,
+                        availability=EstadoDisponibilidad.MIXABLE,
                     )
                 )
                 if len(results) >= max_results:
                     return results
         return results
 
-    def fetch_audio_file(self, track: Track, target_dir: str) -> str:
+    def obtener_archivo_audio(self, track: Pista, target_dir: str) -> str:
         src = track.external_id
         if not os.path.isfile(src):
             raise FileNotFoundError(f"Archivo local no encontrado: {src}")

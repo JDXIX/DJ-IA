@@ -6,20 +6,20 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID, uuid4
 
-from .value_objects import (
-    AcousticProfile,
-    AvailabilityStatus,
-    ChangePace,
-    InternalJump,
-    LoudnessProfile,
-    MusicalContext,
-    PartyPhase,
-    QueueItemOrigin,
-    SemanticProfile,
-    SessionStatus,
-    TrackSourceType,
-    TransitionPoint,
-    TransitionStrategy,
+from .objetos_valor import (
+    PerfilAcustico,
+    EstadoDisponibilidad,
+    RitmoCambio,
+    SaltoInterno,
+    PerfilSonoridad,
+    ContextoMusical,
+    FaseFiesta,
+    OrigenElementoCola,
+    PerfilSemantico,
+    EstadoSesion,
+    TipoFuentePista,
+    PuntoTransicion,
+    EstrategiaTransicion,
 )
 
 
@@ -28,8 +28,8 @@ def _utcnow() -> datetime:
 
 
 @dataclass
-class AudioCacheEntry:
-    """«Entity» perteneciente al agregado Track."""
+class EntradaCacheAudio:
+    """«Entity» perteneciente al agregado Pista."""
 
     cache_id: UUID
     local_file_path: str
@@ -39,25 +39,25 @@ class AudioCacheEntry:
 
 
 @dataclass
-class Track:
+class Pista:
     """«Aggregate Root» del Bounded Context Catálogo y Perfil Musical."""
 
     track_id: UUID
-    source_type: TrackSourceType
+    source_type: TipoFuentePista
     external_id: str
     title: str
     artist: str
     duration_seconds: int
-    availability: AvailabilityStatus
+    availability: EstadoDisponibilidad
     thumbnail_url: str = ""
-    acoustic_profile: Optional[AcousticProfile] = None
-    semantic_profile: SemanticProfile = field(default_factory=SemanticProfile)
-    loudness: Optional[LoudnessProfile] = None
-    cache_entry: Optional[AudioCacheEntry] = None
+    acoustic_profile: Optional[PerfilAcustico] = None
+    semantic_profile: PerfilSemantico = field(default_factory=PerfilSemantico)
+    loudness: Optional[PerfilSonoridad] = None
+    cache_entry: Optional[EntradaCacheAudio] = None
 
     def is_mixable(self) -> bool:
         """RN-12: solo es mezclable cuando existe acceso real al audio para procesarla."""
-        return self.availability == AvailabilityStatus.MIXABLE
+        return self.availability == EstadoDisponibilidad.MIXABLE
 
     def matches_auto_duration_filter(self) -> bool:
         """RN-15: recomendaciones automáticas excluyen < 45 s y > 600 s (10 min)."""
@@ -65,39 +65,39 @@ class Track:
             return False
         return 45 <= self.duration_seconds <= 600
 
-    def update_loudness(self, loudness: LoudnessProfile) -> None:
+    def update_loudness(self, loudness: PerfilSonoridad) -> None:
         self.loudness = loudness
 
 
 @dataclass
-class QueueItem:
-    """«Entity» perteneciente al agregado Session."""
+class ElementoCola:
+    """«Entity» perteneciente al agregado Sesion."""
 
     item_id: UUID
     track_id: UUID
     position: int
-    origin: QueueItemOrigin
+    origin: OrigenElementoCola
     confirmed_by_user: bool
     added_at: datetime = field(default_factory=_utcnow)
 
     def is_user_request(self) -> bool:
         return self.origin in (
-            QueueItemOrigin.USER_NEXT,
-            QueueItemOrigin.USER_QUEUE,
-            QueueItemOrigin.USER_MIX_NOW,
+            OrigenElementoCola.USER_NEXT,
+            OrigenElementoCola.USER_QUEUE,
+            OrigenElementoCola.USER_MIX_NOW,
         )
 
 
 @dataclass
-class TransitionPlan:
-    """«Entity» perteneciente al agregado Session."""
+class PlanTransicion:
+    """«Entity» perteneciente al agregado Sesion."""
 
     plan_id: UUID
     from_track_id: UUID
     to_track_id: UUID
-    strategy: TransitionStrategy
-    out_point: TransitionPoint
-    in_point: TransitionPoint
+    strategy: EstrategiaTransicion
+    out_point: PuntoTransicion
+    in_point: PuntoTransicion
     tempo_adjust_ratio: float
     target_duration_seconds: int
     reason: str
@@ -105,12 +105,12 @@ class TransitionPlan:
     use_hpf_sweep: bool = False
     use_echo_out: bool = False
     use_vocal_blend: bool = False
-    internal_jump: Optional[InternalJump] = None
+    internal_jump: Optional[SaltoInterno] = None
 
 
 @dataclass
-class SessionEvent:
-    """«Entity» perteneciente al agregado Session (memoria cronológica RF-028)."""
+class EventoSesion:
+    """«Entity» perteneciente al agregado Sesion (memoria cronológica RF-028)."""
 
     event_id: UUID
     action_type: str  # PLAYED, SKIPPED, REQUESTED, CONTEXT_CHANGED, PHASE_CHANGED, OFFLINE, RECOVERED
@@ -120,31 +120,31 @@ class SessionEvent:
 
 
 @dataclass
-class Session:
+class Sesion:
     """«Aggregate Root» del Bounded Context Sesión."""
 
     session_id: UUID
-    status: SessionStatus
-    context: MusicalContext
-    party_phase: PartyPhase = PartyPhase.WARMUP
+    status: EstadoSesion
+    context: ContextoMusical
+    party_phase: FaseFiesta = FaseFiesta.WARMUP
     phase_locked: bool = False  # Si el usuario fija/sostiene una fase (p. ej. PEAK)
     active_deck: str = "A"
     current_track_id: Optional[UUID] = None
     master_volume: float = 0.85
     muted: bool = False
     offline_mode: bool = False
-    pending_pace: Optional[ChangePace] = None
+    pending_pace: Optional[RitmoCambio] = None
     started_at: datetime = field(default_factory=_utcnow)
     updated_at: datetime = field(default_factory=_utcnow)
-    queue: list[QueueItem] = field(default_factory=list)
-    active_transition_plan: Optional[TransitionPlan] = None
-    events: list[SessionEvent] = field(default_factory=list)
+    queue: list[ElementoCola] = field(default_factory=list)
+    active_transition_plan: Optional[PlanTransicion] = None
+    events: list[EventoSesion] = field(default_factory=list)
 
-    def set_party_phase(self, phase: PartyPhase, locked: bool = True) -> None:
+    def establecer_fase_fiesta(self, phase: FaseFiesta, locked: bool = True) -> None:
         self.party_phase = phase
         self.phase_locked = locked
         self.record_event(
-            SessionEvent(
+            EventoSesion(
                 event_id=uuid4(),
                 action_type="PHASE_CHANGED",
                 details=f"phase={phase.value}, locked={locked}",
@@ -158,35 +158,35 @@ class Session:
             return
         played_count = sum(1 for e in self.events if e.action_type == "PLAYED")
         if played_count <= 2:
-            new_phase = PartyPhase.WARMUP
+            new_phase = FaseFiesta.WARMUP
         elif played_count <= 5:
-            new_phase = PartyPhase.BUILDUP
+            new_phase = FaseFiesta.BUILDUP
         elif played_count <= 11:
-            new_phase = PartyPhase.PEAK
+            new_phase = FaseFiesta.PEAK
         elif played_count <= 13:
-            new_phase = PartyPhase.COOLDOWN
+            new_phase = FaseFiesta.COOLDOWN
         else:
             cycle = (played_count - 14) % 8
-            new_phase = PartyPhase.PEAK if cycle < 6 else PartyPhase.COOLDOWN
+            new_phase = FaseFiesta.PEAK if cycle < 6 else FaseFiesta.COOLDOWN
 
         if new_phase != self.party_phase:
             self.party_phase = new_phase
             self.record_event(
-                SessionEvent(
+                EventoSesion(
                     event_id=uuid4(),
                     action_type="PHASE_CHANGED",
                     details=f"auto_phase={new_phase.value}",
                 )
             )
 
-    def change_context(self, new_context: MusicalContext, pace: ChangePace) -> None:
+    def cambiar_contexto(self, new_context: ContextoMusical, pace: RitmoCambio) -> None:
         """RF-010, RF-050, RN-08: actualiza contexto y limpia solo sugerencias IA sustituibles."""
         self.context = new_context
         self.pending_pace = pace
         self.queue = [item for item in self.queue if item.is_user_request()]
         self._reindex_queue()
         self.record_event(
-            SessionEvent(
+            EventoSesion(
                 event_id=uuid4(),
                 action_type="CONTEXT_CHANGED",
                 details=f"event={new_context.event_type}, mood={new_context.mood}, intensity={new_context.intensity.value}, pace={pace.value}",
@@ -197,14 +197,14 @@ class Session:
     def enqueue_track(
         self,
         track_id: UUID,
-        origin: QueueItemOrigin,
+        origin: OrigenElementoCola,
         confirmed_by_user: bool = True,
-    ) -> QueueItem:
+    ) -> ElementoCola:
         """RF-047, RF-048, RN-05, RN-08: prioriza pedidos manuales sin romper continuidad."""
-        if origin != QueueItemOrigin.AI_AUTO and not confirmed_by_user:
+        if origin != OrigenElementoCola.AI_AUTO and not confirmed_by_user:
             raise ValueError("Toda acción manual debe estar confirmada por el usuario (RN-05)")
 
-        item = QueueItem(
+        item = ElementoCola(
             item_id=uuid4(),
             track_id=track_id,
             position=len(self.queue),
@@ -212,13 +212,13 @@ class Session:
             confirmed_by_user=confirmed_by_user,
         )
 
-        if origin in (QueueItemOrigin.USER_MIX_NOW, QueueItemOrigin.USER_NEXT):
+        if origin in (OrigenElementoCola.USER_MIX_NOW, OrigenElementoCola.USER_NEXT):
             insert_idx = 0
-            if origin == QueueItemOrigin.USER_NEXT:
-                while insert_idx < len(self.queue) and self.queue[insert_idx].origin == QueueItemOrigin.USER_MIX_NOW:
+            if origin == OrigenElementoCola.USER_NEXT:
+                while insert_idx < len(self.queue) and self.queue[insert_idx].origin == OrigenElementoCola.USER_MIX_NOW:
                     insert_idx += 1
             self.queue.insert(insert_idx, item)
-        elif origin == QueueItemOrigin.USER_QUEUE:
+        elif origin == OrigenElementoCola.USER_QUEUE:
             insert_idx = 0
             while insert_idx < len(self.queue) and self.queue[insert_idx].is_user_request():
                 insert_idx += 1
@@ -229,7 +229,7 @@ class Session:
         self._reindex_queue()
         if item.is_user_request():
             self.record_event(
-                SessionEvent(
+                EventoSesion(
                     event_id=uuid4(),
                     action_type="REQUESTED",
                     track_id=track_id,
@@ -249,7 +249,7 @@ class Session:
             return True
         return False
 
-    def reorder_queue(self, ordered_item_ids: list[UUID]) -> None:
+    def reordenar_cola(self, ordered_item_ids: list[UUID]) -> None:
         by_id = {item.item_id: item for item in self.queue}
         new_queue = [by_id[iid] for iid in ordered_item_ids if iid in by_id]
         included = {item.item_id for item in new_queue}
@@ -258,7 +258,7 @@ class Session:
         self._reindex_queue()
         self.updated_at = _utcnow()
 
-    def pop_next_queue_item(self) -> Optional[QueueItem]:
+    def pop_next_queue_item(self) -> Optional[ElementoCola]:
         if not self.queue:
             return None
         nxt = self.queue.pop(0)
@@ -266,7 +266,7 @@ class Session:
         self.updated_at = _utcnow()
         return nxt
 
-    def record_event(self, event: SessionEvent) -> None:
+    def record_event(self, event: EventoSesion) -> None:
         self.events.append(event)
         self.updated_at = _utcnow()
 
@@ -280,14 +280,14 @@ class Session:
     def skipped_track_ids(self) -> set[UUID]:
         return {e.track_id for e in self.events if e.track_id is not None and e.action_type == "SKIPPED"}
 
-    def set_volume(self, volume: float, muted: Optional[bool] = None) -> None:
+    def establecer_volumen(self, volume: float, muted: Optional[bool] = None) -> None:
         self.master_volume = max(0.0, min(1.0, float(volume)))
         if muted is not None:
             self.muted = muted
         self.updated_at = _utcnow()
 
     def finalize(self) -> None:
-        self.status = SessionStatus.ENDED
+        self.status = EstadoSesion.ENDED
         self.active_transition_plan = None
         self.queue.clear()
         self.updated_at = _utcnow()

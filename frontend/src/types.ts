@@ -1,19 +1,19 @@
-export type IntensityLevel = "CALM" | "MODERATE" | "HIGH" | "AUTOMATIC";
-export type PartyPhase = "WARMUP" | "BUILDUP" | "PEAK" | "COOLDOWN";
-export type ChangePace = "GRADUAL" | "AS_SOON_AS_POSSIBLE";
-export type QueueItemOrigin = "USER_NEXT" | "USER_QUEUE" | "USER_MIX_NOW" | "AI_AUTO";
-export type AvailabilityStatus = "DISCOVERABLE" | "PLAYABLE_ONLY" | "MIXABLE" | "UNAVAILABLE";
+export type NivelIntensidad = "CALM" | "MODERATE" | "HIGH" | "AUTOMATIC";
+export type FaseFiesta = "WARMUP" | "BUILDUP" | "PEAK" | "COOLDOWN";
+export type RitmoCambio = "GRADUAL" | "AS_SOON_AS_POSSIBLE";
+export type OrigenElementoCola = "USER_NEXT" | "USER_QUEUE" | "USER_MIX_NOW" | "AI_AUTO";
+export type EstadoDisponibilidad = "DISCOVERABLE" | "PLAYABLE_ONLY" | "MIXABLE" | "UNAVAILABLE";
 
-export interface MusicalContextDTO {
+export interface ContextoMusicalDTO {
   event_type: string;
   mood: string;
-  intensity: IntensityLevel;
+  intensity: NivelIntensidad;
   genres: string[];
   artists: string[];
   allow_artist_set: boolean;
 }
 
-export interface TrackDTO {
+export interface PistaDTO {
   track_id: string;
   source_type: "YOUTUBE" | "LOCAL_FILE";
   external_id: string;
@@ -21,7 +21,7 @@ export interface TrackDTO {
   artist: string;
   duration_seconds: number;
   thumbnail_url: string;
-  availability: AvailabilityStatus;
+  availability: EstadoDisponibilidad;
   bpm: number | null;
   camelot_key?: string | null;
   drop_seconds?: number | null;
@@ -30,11 +30,11 @@ export interface TrackDTO {
   lufs: number | null;
 }
 
-export interface QueueItemDTO {
+export interface ElementoColaDTO {
   item_id: string;
   track_id: string;
   position: number;
-  origin: QueueItemOrigin;
+  origin: OrigenElementoCola;
   confirmed_by_user: boolean;
   title: string;
   artist: string;
@@ -43,7 +43,7 @@ export interface QueueItemDTO {
   thumbnail_url: string;
 }
 
-export interface TransitionPlanDTO {
+export interface PlanTransicionDTO {
   strategy: string;
   out_seconds: number;
   in_seconds: number;
@@ -61,7 +61,7 @@ export interface TransitionPlanDTO {
   } | null;
 }
 
-export interface PlaybackStateDTO {
+export interface EstadoReproduccionDTO {
   active_deck: string;
   playing: boolean;
   paused: boolean;
@@ -73,26 +73,26 @@ export interface PlaybackStateDTO {
   next_preloaded: boolean;
 }
 
-export interface SessionStateDTO {
+export interface EstadoSesionDTO {
   session_id: string;
   status: string;
-  party_phase: PartyPhase;
+  party_phase: FaseFiesta;
   phase_locked: boolean;
   active_deck: string;
   master_volume: number;
   muted: boolean;
   offline_mode: boolean;
   notice: string;
-  context: MusicalContextDTO;
-  current_track: TrackDTO | null;
-  next_track: TrackDTO | null;
+  context: ContextoMusicalDTO;
+  current_track: PistaDTO | null;
+  next_track: PistaDTO | null;
   next_state: "IDLE" | "PREPARING" | "READY";
-  transition_plan: TransitionPlanDTO | null;
-  playback: PlaybackStateDTO;
-  queue: QueueItemDTO[];
+  transition_plan: PlanTransicionDTO | null;
+  playback: EstadoReproduccionDTO;
+  queue: ElementoColaDTO[];
 }
 
-export interface SuggestionsDTO {
+export interface SugerenciasDTO {
   event_type: string;
   mood: string;
   intensity: string;
@@ -101,14 +101,14 @@ export interface SuggestionsDTO {
   region_default: string;
 }
 
-export interface PresetDTO {
+export interface PreajusteDTO {
   preset_id: string;
   name: string;
-  context: MusicalContextDTO;
+  context: ContextoMusicalDTO;
   created_at: string;
 }
 
-export interface SessionSummaryDTO {
+export interface ResumenSesionDTO {
   summary_id: string;
   event_type: string;
   mood: string;

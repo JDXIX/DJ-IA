@@ -8,6 +8,7 @@ Incluye:
 from __future__ import annotations
 
 import logging
+import threading
 from typing import Any
 
 import librosa
@@ -15,12 +16,12 @@ import numpy as np
 import pyloudnorm as pyln
 import soundfile as sf
 
-from backend.application.ports import IAudioAnalyzerPort
-from backend.domain.value_objects import (
-    AcousticProfile,
-    LoudnessProfile,
-    SemanticProfile,
-    TrackSection,
+from backend.application.puertos import IAudioAnalyzerPort
+from backend.domain.objetos_valor import (
+    PerfilAcustico,
+    PerfilSonoridad,
+    PerfilSemantico,
+    SeccionPista,
 )
 
 logger = logging.getLogger("dj_ia.analyzer")
@@ -126,10 +127,24 @@ KEYWORD_MOODS = {
 }
 
 
-class AudioAnalyzerAdapter(IAudioAnalyzerPort):
+class AdaptadorAnalizadorAudio(IAudioAnalyzerPort):
     TARGET_LUFS = -14.0
 
-    def analyze_audio(self, wav_path: str) -> tuple[AcousticProfile, LoudnessProfile]:
+    def iniciar_precalentamiento_acustico(self) -> None:
+        """Ejecuta el calentamiento JIT de librosa fuera del arranque HTTP."""
+        hilo = threading.Thread(target=self._precalentar_motor_acustico, daemon=True)
+        hilo.start()
+
+    @staticmethod
+    def _precalentar_motor_acustico() -> None:
+        try:
+            muestra = np.zeros(22050 * 4, dtype=np.float32)
+            librosa.beat.beat_track(y=muestra, sr=22050)
+            librosa.feature.chroma_stft(y=muestra, sr=22050)
+        except Exception as exc:
+            logger.debug("Precalentamiento acústico omitido: %s", exc)
+
+    def analyze_audio(self, wav_path: str) -> tuple[PerfilAcustico, PerfilSonoridad]:
         data, sr = sf.read(wav_path, dtype="float32")
         if data.ndim == 1:
             stereo = np.stack([data, data], axis=1)
@@ -152,7 +167,7 @@ class AudioAnalyzerAdapter(IAudioAnalyzerPort):
         peak = float(np.max(np.abs(stereo))) if len(stereo) else 0.0
         true_peak_db = float(20.0 * np.log10(max(peak, 1e-6)))
         gain_db = float(max(-12.0, min(10.0, self.TARGET_LUFS - lufs)))
-        loudness = LoudnessProfile(
+        loudness = PerfilSonoridad(
             integrated_lufs=round(lufs, 2),
             true_peak_db=round(true_peak_db, 2),
             gain_adjustment_db=round(gain_db, 2),
@@ -180,7 +195,7 @@ class AudioAnalyzerAdapter(IAudioAnalyzerPort):
         downbeat_times: tuple[float, ...] = ()
         energy_score = 0.5
         camelot_key = ""
-        sections: tuple[TrackSection, ...] = ()
+        sections: tuple[SeccionPista, ...] = ()
         drop_sec = cue_in
 
         try:
@@ -208,7 +223,7 @@ class AudioAnalyzerAdapter(IAudioAnalyzerPort):
         except Exception as exc:
             logger.warning("Análisis parcial en %s: %s (usará fallback seguro)", wav_path, exc)
 
-        acoustic = AcousticProfile(
+        acoustic = PerfilAcustico(
             bpm=round(bpm, 2),
             rhythm_stability=round(stability, 3),
             energy_score=round(energy_score, 3),
@@ -248,11 +263,11 @@ class AudioAnalyzerAdapter(IAudioAnalyzerPort):
     @staticmethod
     def _detect_sections(
         mono: np.ndarray, sr: int, total_sec: float, cue_in: float
-    ) -> tuple[tuple[TrackSection, ...], float]:
+    ) -> tuple[tuple[SeccionPista, ...], float]:
         """Divide la pista en bloques de ~8 s y etiqueta intro, verse, chorus_drop, breakdown, outro."""
         if total_sec < 32.0:
             return (
-                (TrackSection(label="chorus_drop", start_seconds=round(cue_in, 2), end_seconds=round(total_sec, 2), energy=0.7),),
+                (SeccionPista(label="chorus_drop", start_seconds=round(cue_in, 2), end_seconds=round(total_sec, 2), energy=0.7),),
                 cue_in,
             )
 
@@ -273,7 +288,7 @@ class AudioAnalyzerAdapter(IAudioAnalyzerPort):
         high_thr = float(np.percentile(norm_vals, 72))
         low_thr = float(np.percentile(norm_vals, 30))
 
-        sections: list[TrackSection] = []
+        sections: list[SeccionPista] = []
         first_drop = cue_in
         found_drop = False
         for idx, (s_t, e_t, _) in enumerate(energies):
@@ -292,7 +307,7 @@ class AudioAnalyzerAdapter(IAudioAnalyzerPort):
             else:
                 label = "verse"
             sections.append(
-                TrackSection(
+                SeccionPista(
                     label=label,
                     start_seconds=round(s_t, 2),
                     end_seconds=round(e_t, 2),
@@ -301,7 +316,7 @@ class AudioAnalyzerAdapter(IAudioAnalyzerPort):
             )
         return tuple(sections), round(first_drop, 2)
 
-    def classify_semantics(self, title: str, artist: str, query_hint: str = "") -> SemanticProfile:
+    def classify_semantics(self, title: str, artist: str, query_hint: str = "") -> PerfilSemantico:
         raw = f"{title} {artist} {query_hint}".lower()
         norm = (
             raw.replace("á", "a")
@@ -332,7 +347,7 @@ class AudioAnalyzerAdapter(IAudioAnalyzerPort):
                 moods.append("energetico")
 
         keywords = tuple(w for w in norm.split() if len(w) >= 3)[:12]
-        return SemanticProfile(
+        return PerfilSemantico(
             detected_genres=tuple(genres),
             detected_moods=tuple(moods),
             region_tag="LATAM_EC",

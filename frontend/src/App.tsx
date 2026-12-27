@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type {
-  ChangePace,
-  IntensityLevel,
-  MusicalContextDTO,
-  PartyPhase,
-  PresetDTO,
-  QueueItemOrigin,
-  SessionStateDTO,
-  SessionSummaryDTO,
-  TrackDTO,
+  RitmoCambio,
+  NivelIntensidad,
+  ContextoMusicalDTO,
+  FaseFiesta,
+  PreajusteDTO,
+  OrigenElementoCola,
+  EstadoSesionDTO,
+  ResumenSesionDTO,
+  PistaDTO,
 } from "./types";
 
 const EVENTS = [
@@ -29,14 +29,14 @@ const MOODS = [
   "Tranquilo",
 ];
 
-const INTENSITIES: { value: IntensityLevel; label: string }[] = [
+const INTENSITIES: { value: NivelIntensidad; label: string }[] = [
   { value: "CALM", label: "Tranquila" },
   { value: "MODERATE", label: "Moderada" },
   { value: "HIGH", label: "Alta" },
   { value: "AUTOMATIC", label: "Automática" },
 ];
 
-const PHASES: { value: PartyPhase; label: string }[] = [
+const PHASES: { value: FaseFiesta; label: string }[] = [
   { value: "WARMUP", label: "Calentamiento" },
   { value: "BUILDUP", label: "Subida" },
   { value: "PEAK", label: "Pico / Clímax" },
@@ -53,14 +53,14 @@ interface ConfirmModalState {
   onConfirm: () => Promise<void> | void;
 }
 
-function fmtTime(sec: number): string {
+function formatearTiempo(sec: number): string {
   const s = Math.max(0, Math.floor(sec || 0));
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${r.toString().padStart(2, "0")}`;
 }
 
-function availabilityLabel(av: TrackDTO["availability"]): { text: string; ok: boolean } {
+function etiquetaDisponibilidad(av: PistaDTO["availability"]): { text: string; ok: boolean } {
   if (av === "MIXABLE") return { text: "Mezclable", ok: true };
   if (av === "PLAYABLE_ONLY") return { text: "Solo reproducible (en vivo)", ok: false };
   if (av === "DISCOVERABLE") return { text: "Descubrible", ok: false };
@@ -69,7 +69,7 @@ function availabilityLabel(av: TrackDTO["availability"]): { text: string; ok: bo
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
-  const [session, setSession] = useState<SessionStateDTO | null>(null);
+  const [session, setSession] = useState<EstadoSesionDTO | null>(null);
   const [error, setError] = useState<string>("");
   const [infoMsg, setInfoMsg] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
@@ -79,7 +79,7 @@ export default function App() {
   const [customEvent, setCustomEvent] = useState("");
   const [mood, setMood] = useState("Alegre");
   const [customMood, setCustomMood] = useState("");
-  const [intensity, setIntensity] = useState<IntensityLevel>("AUTOMATIC");
+  const [intensity, setIntensity] = useState<NivelIntensidad>("AUTOMATIC");
   const [suggestedGenres, setSuggestedGenres] = useState<string[]>([]);
   const [suggestedArtists, setSuggestedArtists] = useState<string[]>([]);
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
@@ -89,18 +89,18 @@ export default function App() {
   const [allowArtistSet, setAllowArtistSet] = useState(true);
 
   // Presets & History (RF-011, RF-056)
-  const [presets, setPresets] = useState<PresetDTO[]>([]);
-  const [history, setHistory] = useState<SessionSummaryDTO[]>([]);
+  const [presets, setPresets] = useState<PreajusteDTO[]>([]);
+  const [history, setHistory] = useState<ResumenSesionDTO[]>([]);
   const [presetName, setPresetName] = useState("");
 
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<TrackDTO[]>([]);
+  const [searchResults, setSearchResults] = useState<PistaDTO[]>([]);
   const [searching, setSearching] = useState(false);
 
   // Live sub-panel
-  const [liveTab, setLiveTab] = useState<"queue" | "search" | "context">("queue");
-  const [livePace, setLivePace] = useState<ChangePace>("GRADUAL");
+  const [liveTab, setLiveTab] = useState<"queue" | "buscar" | "context">("queue");
+  const [livePace, setLivePace] = useState<RitmoCambio>("GRADUAL");
   const [localVol, setLocalVol] = useState<number | null>(null);
   const volTimerRef = useRef<number | null>(null);
 
@@ -109,21 +109,21 @@ export default function App() {
 
   useEffect(() => {
     api
-      .getCurrentSession()
+      .obtenerSesionActual()
       .then((res) => {
         if (res.active && res.session) {
           setSession(res.session);
-          syncContextToForm(res.session.context);
+          sincronizarContextoFormulario(res.session.context);
           setScreen("live");
         }
       })
       .catch(() => {});
-    refreshHomeData();
+    actualizarDatosInicio();
   }, []);
 
-  function refreshHomeData() {
-    api.listPresets().then((r) => setPresets(r.presets)).catch(() => {});
-    api.listHistory().then((r) => setHistory(r.history)).catch(() => {});
+  function actualizarDatosInicio() {
+    api.listarPreajustes().then((r) => setPresets(r.presets)).catch(() => {});
+    api.listarHistorial().then((r) => setHistory(r.history)).catch(() => {});
   }
 
   useEffect(() => {
@@ -153,12 +153,12 @@ export default function App() {
         const msg = JSON.parse(ev.data);
         if (msg.event === "session_finalized") {
           setSession(null);
-          refreshHomeData();
+          actualizarDatosInicio();
           setScreen("home");
           return;
         }
         if (msg.data) {
-          setSession(msg.data as SessionStateDTO);
+          setSession(msg.data as EstadoSesionDTO);
         }
       } catch {
         // ignore
@@ -176,7 +176,7 @@ export default function App() {
     const md = customMood.trim() || mood;
     const timer = window.setTimeout(() => {
       api
-        .getSuggestions(ev, md, intensity)
+        .obtenerSugerencias(ev, md, intensity)
         .then((s) => {
           setSuggestedGenres(s.genres);
           setSuggestedArtists(s.artists);
@@ -186,7 +186,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [eventType, customEvent, mood, customMood, intensity, screen, liveTab]);
 
-  function syncContextToForm(ctx: MusicalContextDTO) {
+  function sincronizarContextoFormulario(ctx: ContextoMusicalDTO) {
     if (EVENTS.includes(ctx.event_type)) {
       setEventType(ctx.event_type);
       setCustomEvent("");
@@ -205,7 +205,7 @@ export default function App() {
     setAllowArtistSet(ctx.allow_artist_set);
   }
 
-  function buildContext(): MusicalContextDTO {
+  function construirContexto(): ContextoMusicalDTO {
     return {
       event_type: customEvent.trim() || eventType,
       mood: customMood.trim() || mood,
@@ -216,7 +216,7 @@ export default function App() {
     };
   }
 
-  function toggleItem(list: string[], setList: (v: string[]) => void, value: string) {
+  function alternarElemento(list: string[], setList: (v: string[]) => void, value: string) {
     if (list.includes(value)) {
       setList(list.filter((x) => x !== value));
     } else {
@@ -224,26 +224,26 @@ export default function App() {
     }
   }
 
-  async function handleSavePreset() {
+  async function manejarGuardarPreajuste() {
     if (!presetName.trim()) return;
     setError("");
     try {
-      await api.savePreset(presetName.trim(), buildContext());
+      await api.guardarPreajuste(presetName.trim(), construirContexto());
       setPresetName("");
       setInfoMsg("Configuración guardada en Favoritas.");
-      refreshHomeData();
+      actualizarDatosInicio();
       setTimeout(() => setInfoMsg(""), 3000);
     } catch (e) {
       setError((e as Error).message);
     }
   }
 
-  async function runSearch() {
+  async function ejecutarBusqueda() {
     if (!searchQuery.trim()) return;
     setError("");
     setSearching(true);
     try {
-      const res = await api.search(searchQuery.trim(), "all");
+      const res = await api.buscar(searchQuery.trim(), "all");
       setSearchResults(res.results);
     } catch (e) {
       setError((e as Error).message);
@@ -252,11 +252,11 @@ export default function App() {
     }
   }
 
-  async function handleStartSurprise() {
+  async function manejarInicioSorprendente() {
     setError("");
     setBusy(true);
     try {
-      const st = await api.startSession({ context: buildContext(), surprise_me: true });
+      const st = await api.iniciarSesion({ context: construirContexto(), surprise_me: true });
       setSession(st);
       setScreen("live");
     } catch (e) {
@@ -266,7 +266,7 @@ export default function App() {
     }
   }
 
-  function askConfirmStartTrack(track: TrackDTO) {
+  function solicitarConfirmarPista(track: PistaDTO) {
     setModal({
       title: "Confirmar primera canción",
       message: `¿Deseas iniciar la sesión con «${track.title}» (${track.artist})?`,
@@ -276,8 +276,8 @@ export default function App() {
         setError("");
         setBusy(true);
         try {
-          const st = await api.startSession({
-            context: buildContext(),
+          const st = await api.iniciarSesion({
+            context: construirContexto(),
             initial_track_id: track.track_id,
             initial_track_confirmed: true,
             surprise_me: false,
@@ -293,7 +293,7 @@ export default function App() {
     });
   }
 
-  function askConfirmQueueAction(track: TrackDTO, origin: QueueItemOrigin, label: string) {
+  function solicitarConfirmarAccionCola(track: PistaDTO, origin: OrigenElementoCola, label: string) {
     setModal({
       title: `Confirmar: ${label}`,
       message: `¿Confirmas aplicar «${label}» con «${track.title}» (${track.artist})? La canción actual seguirá sonando mientras se prepara.`,
@@ -302,7 +302,7 @@ export default function App() {
         setModal(null);
         setError("");
         try {
-          const st = await api.addToQueue(track.track_id, origin, true);
+          const st = await api.agregarACola(track.track_id, origin, true);
           setSession(st);
           setLiveTab("queue");
         } catch (e) {
@@ -312,10 +312,10 @@ export default function App() {
     });
   }
 
-  async function handleApplyLiveContext() {
+  async function manejarAplicarContextoEnVivo() {
     setError("");
     try {
-      const st = await api.changeContext(buildContext(), livePace);
+      const st = await api.cambiarContexto(construirContexto(), livePace);
       setSession(st);
       setLiveTab("queue");
     } catch (e) {
@@ -323,21 +323,21 @@ export default function App() {
     }
   }
 
-  async function handleMoveQueue(index: number, dir: -1 | 1) {
+  async function manejarMoverCola(index: number, dir: -1 | 1) {
     if (!session) return;
     const ids = session.queue.map((q) => q.item_id);
     const target = index + dir;
     if (target < 0 || target >= ids.length) return;
     [ids[index], ids[target]] = [ids[target], ids[index]];
     try {
-      const st = await api.reorderQueue(ids);
+      const st = await api.reordenarCola(ids);
       setSession(st);
     } catch (e) {
       setError((e as Error).message);
     }
   }
 
-  function askFinalize(restart: boolean) {
+  function solicitarFinalizar(restart: boolean) {
     setModal({
       title: restart ? "Confirmar nueva sesión" : "Confirmar finalizar sesión",
       message: restart
@@ -349,10 +349,10 @@ export default function App() {
         setModal(null);
         setBusy(true);
         try {
-          await api.finalize();
+          await api.finalizar();
           setSession(null);
           setSearchResults([]);
-          refreshHomeData();
+          actualizarDatosInicio();
           setScreen(restart ? "setup" : "home");
         } catch (e) {
           setError((e as Error).message);
@@ -381,10 +381,10 @@ export default function App() {
             <span className="badge">
               {session.context.event_type} · {session.context.mood} · {session.context.intensity}
             </span>
-            <button className="btn btn-sm" onClick={() => askFinalize(true)}>
+            <button className="btn btn-sm" onClick={() => solicitarFinalizar(true)}>
               Nueva sesión
             </button>
-            <button className="btn btn-sm btn-danger" onClick={() => askFinalize(false)}>
+            <button className="btn btn-sm btn-danger" onClick={() => solicitarFinalizar(false)}>
               Finalizar sesión
             </button>
           </div>
@@ -430,7 +430,7 @@ export default function App() {
                     <button
                       className="btn btn-sm btn-primary"
                       onClick={() => {
-                        syncContextToForm(p.context);
+                        sincronizarContextoFormulario(p.context);
                         setScreen("setup");
                       }}
                     >
@@ -438,7 +438,7 @@ export default function App() {
                     </button>
                     <button
                       className="btn btn-sm"
-                      onClick={() => api.deletePreset(p.preset_id).then(refreshHomeData)}
+                      onClick={() => api.eliminarPreajuste(p.preset_id).then(actualizarDatosInicio)}
                     >
                       ✕
                     </button>
@@ -542,7 +542,7 @@ export default function App() {
               <button
                 key={g}
                 className={`chip ${selectedGenres.includes(g) ? "selected" : ""}`}
-                onClick={() => toggleItem(selectedGenres, setSelectedGenres, g)}
+                onClick={() => alternarElemento(selectedGenres, setSelectedGenres, g)}
               >
                 {g}
               </button>
@@ -559,7 +559,7 @@ export default function App() {
               className="btn"
               onClick={() => {
                 if (customGenre.trim()) {
-                  toggleItem(selectedGenres, setSelectedGenres, customGenre.trim());
+                  alternarElemento(selectedGenres, setSelectedGenres, customGenre.trim());
                   setCustomGenre("");
                 }
               }}
@@ -574,7 +574,7 @@ export default function App() {
               <button
                 key={a}
                 className={`chip ${selectedArtists.includes(a) ? "selected" : ""}`}
-                onClick={() => toggleItem(selectedArtists, setSelectedArtists, a)}
+                onClick={() => alternarElemento(selectedArtists, setSelectedArtists, a)}
               >
                 {a}
               </button>
@@ -591,7 +591,7 @@ export default function App() {
               className="btn"
               onClick={() => {
                 if (customArtist.trim()) {
-                  toggleItem(selectedArtists, setSelectedArtists, customArtist.trim());
+                  alternarElemento(selectedArtists, setSelectedArtists, customArtist.trim());
                   setCustomArtist("");
                 }
               }}
@@ -616,7 +616,7 @@ export default function App() {
               value={presetName}
               onChange={(e) => setPresetName(e.target.value)}
             />
-            <button className="btn" disabled={!presetName.trim()} onClick={handleSavePreset}>
+            <button className="btn" disabled={!presetName.trim()} onClick={manejarGuardarPreajuste}>
               Guardar favorita
             </button>
           </div>
@@ -629,7 +629,7 @@ export default function App() {
               <button className="btn" onClick={() => setScreen("first_track")}>
                 Elegir primera canción
               </button>
-              <button className="btn btn-primary" disabled={busy} onClick={handleStartSurprise}>
+              <button className="btn btn-primary" disabled={busy} onClick={manejarInicioSorprendente}>
                 {busy ? "Preparando sesión..." : "Sorpréndeme, DJ IA"}
               </button>
             </div>
@@ -647,18 +647,18 @@ export default function App() {
               placeholder="Busca por nombre, artista, remix o cántico..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && runSearch()}
+              onKeyDown={(e) => e.key === "Enter" && ejecutarBusqueda()}
             />
-            <button className="btn btn-primary" disabled={searching} onClick={runSearch}>
+            <button className="btn btn-primary" disabled={searching} onClick={ejecutarBusqueda}>
               {searching ? "Buscando..." : "Buscar"}
             </button>
-            <button className="btn" disabled={busy} onClick={handleStartSurprise}>
+            <button className="btn" disabled={busy} onClick={manejarInicioSorprendente}>
               {busy ? "Preparando..." : "Sorpréndeme, DJ IA"}
             </button>
           </div>
 
           {searchResults.map((tr) => {
-            const av = availabilityLabel(tr.availability);
+            const av = etiquetaDisponibilidad(tr.availability);
             return (
               <div key={tr.track_id} className="list-item">
                 <div className="row" style={{ flex: 1 }}>
@@ -666,7 +666,7 @@ export default function App() {
                   <div>
                     <strong>{tr.title}</strong>
                     <div style={{ fontSize: 13, color: "var(--muted)" }}>
-                      {tr.artist} · {fmtTime(tr.duration_seconds)} · {tr.source_type === "YOUTUBE" ? "YouTube" : "Local"}
+                      {tr.artist} · {formatearTiempo(tr.duration_seconds)} · {tr.source_type === "YOUTUBE" ? "YouTube" : "Local"}
                     </div>
                     <span className={`badge ${av.ok ? "badge-ok" : "badge-warn"}`}>{av.text}</span>
                   </div>
@@ -674,7 +674,7 @@ export default function App() {
                 <button
                   className="btn btn-primary btn-sm"
                   disabled={!av.ok || busy}
-                  onClick={() => askConfirmStartTrack(tr)}
+                  onClick={() => solicitarConfirmarPista(tr)}
                 >
                   Iniciar con esta
                 </button>
@@ -702,7 +702,7 @@ export default function App() {
                   <button
                     key={ph.value}
                     className={`chip ${session.party_phase === ph.value ? "selected" : ""}`}
-                    onClick={() => api.setPartyPhase(ph.value, true).then(setSession)}
+                    onClick={() => api.establecerFaseFiesta(ph.value, true).then(setSession)}
                   >
                     {ph.label}
                   </button>
@@ -710,7 +710,7 @@ export default function App() {
               </div>
               <button
                 className={`btn btn-sm ${!session.phase_locked ? "btn-primary" : ""}`}
-                onClick={() => api.setPartyPhase(null, false).then(setSession)}
+                onClick={() => api.establecerFaseFiesta(null, false).then(setSession)}
               >
                 {session.phase_locked ? "Volver a Auto" : "Escalado Auto activo"}
               </button>
@@ -754,8 +754,8 @@ export default function App() {
                       <div className="progress-fill" style={{ width: `${pct}%` }} />
                     </div>
                     <div className="meta-row">
-                      <span>{fmtTime(playback?.position_seconds ?? 0)}</span>
-                      <span>{fmtTime(playback?.duration_seconds ?? session.current_track.duration_seconds)}</span>
+                      <span>{formatearTiempo(playback?.position_seconds ?? 0)}</span>
+                      <span>{formatearTiempo(playback?.duration_seconds ?? session.current_track.duration_seconds)}</span>
                     </div>
                   </>
                 ) : (
@@ -765,18 +765,18 @@ export default function App() {
                 <div className="row" style={{ marginTop: 16, justifyContent: "space-between" }}>
                   <div className="row">
                     {playback?.paused ? (
-                      <button className="btn btn-primary" onClick={() => api.resume().then(setSession)}>
+                      <button className="btn btn-primary" onClick={() => api.reanudar().then(setSession)}>
                         Reanudar
                       </button>
                     ) : (
-                      <button className="btn" onClick={() => api.pause().then(setSession)}>
+                      <button className="btn" onClick={() => api.pausar().then(setSession)}>
                         Pausar
                       </button>
                     )}
                     <button
                       className="btn btn-primary"
                       title="Saltar pista actual en 1 clic con transición rápida"
-                      onClick={() => api.skip().then(setSession)}
+                      onClick={() => api.saltar().then(setSession)}
                     >
                       Siguiente ⏭
                     </button>
@@ -785,7 +785,7 @@ export default function App() {
                   <div className="row">
                     <button
                       className="btn btn-sm"
-                      onClick={() => api.setVolume(session.master_volume, !session.muted).then(setSession)}
+                      onClick={() => api.establecerVolumen(session.master_volume, !session.muted).then(setSession)}
                     >
                       {session.muted ? "Activar sonido" : "Silenciar"}
                     </button>
@@ -800,7 +800,7 @@ export default function App() {
                         setLocalVol(v);
                         if (volTimerRef.current) window.clearTimeout(volTimerRef.current);
                         volTimerRef.current = window.setTimeout(() => {
-                          api.setVolume(v, false).then((st) => {
+                          api.establecerVolumen(v, false).then((st) => {
                             setSession(st);
                             setLocalVol(null);
                           });
@@ -852,7 +852,7 @@ export default function App() {
                       <div style={{ marginTop: 8, fontSize: 13, color: "var(--muted)" }}>
                         <div>
                           Estrategia: <strong>{session.transition_plan.strategy}</strong> · Salida en{" "}
-                          {fmtTime(session.transition_plan.out_seconds)} ({session.transition_plan.duration_seconds} s)
+                          {formatearTiempo(session.transition_plan.out_seconds)} ({session.transition_plan.duration_seconds} s)
                         </div>
                         <div>{session.transition_plan.reason}</div>
                       </div>
@@ -875,15 +875,15 @@ export default function App() {
                   Cola ({session.queue.length})
                 </button>
                 <button
-                  className={`btn btn-sm ${liveTab === "search" ? "btn-primary" : ""}`}
-                  onClick={() => setLiveTab("search")}
+                  className={`btn btn-sm ${liveTab === "buscar" ? "btn-primary" : ""}`}
+                  onClick={() => setLiveTab("buscar")}
                 >
                   Buscar canción
                 </button>
                 <button
                   className={`btn btn-sm ${liveTab === "context" ? "btn-primary" : ""}`}
                   onClick={() => {
-                    syncContextToForm(session.context);
+                    sincronizarContextoFormulario(session.context);
                     setLiveTab("context");
                   }}
                 >
@@ -903,7 +903,7 @@ export default function App() {
                         <div>
                           <strong>{item.title}</strong>
                           <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                            {item.artist} · {fmtTime(item.duration_seconds)} ·{" "}
+                            {item.artist} · {formatearTiempo(item.duration_seconds)} ·{" "}
                             <span className="badge">
                               {item.origin === "AI_AUTO" ? "DJ IA" : "Pedido manual"}
                             </span>
@@ -913,21 +913,21 @@ export default function App() {
                           <button
                             className="btn btn-sm"
                             disabled={idx === 0}
-                            onClick={() => handleMoveQueue(idx, -1)}
+                            onClick={() => manejarMoverCola(idx, -1)}
                           >
                             ↑
                           </button>
                           <button
                             className="btn btn-sm"
                             disabled={idx === session.queue.length - 1}
-                            onClick={() => handleMoveQueue(idx, 1)}
+                            onClick={() => manejarMoverCola(idx, 1)}
                           >
                             ↓
                           </button>
                           <button
                             className="btn btn-sm"
                             title="Eliminar de la cola en 1 clic"
-                            onClick={() => api.removeFromQueue(item.item_id).then(setSession)}
+                            onClick={() => api.quitarDeCola(item.item_id).then(setSession)}
                           >
                             ✕
                           </button>
@@ -938,7 +938,7 @@ export default function App() {
                 </div>
               )}
 
-              {liveTab === "search" && (
+              {liveTab === "buscar" && (
                 <div>
                   <div className="row" style={{ marginBottom: 12 }}>
                     <input
@@ -946,20 +946,20 @@ export default function App() {
                       placeholder="Buscar sin detener la música..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && runSearch()}
+                      onKeyDown={(e) => e.key === "Enter" && ejecutarBusqueda()}
                     />
-                    <button className="btn btn-primary btn-sm" disabled={searching} onClick={runSearch}>
+                    <button className="btn btn-primary btn-sm" disabled={searching} onClick={ejecutarBusqueda}>
                       {searching ? "..." : "Buscar"}
                     </button>
                   </div>
                   {searchResults.map((tr) => {
-                    const av = availabilityLabel(tr.availability);
+                    const av = etiquetaDisponibilidad(tr.availability);
                     return (
                       <div key={tr.track_id} className="list-item" style={{ flexDirection: "column", alignItems: "stretch" }}>
                         <div>
                           <strong>{tr.title}</strong>
                           <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                            {tr.artist} · {fmtTime(tr.duration_seconds)} ·{" "}
+                            {tr.artist} · {formatearTiempo(tr.duration_seconds)} ·{" "}
                             <span className={`badge ${av.ok ? "badge-ok" : "badge-warn"}`}>{av.text}</span>
                           </div>
                         </div>
@@ -967,21 +967,21 @@ export default function App() {
                           <button
                             className="btn btn-sm btn-primary"
                             disabled={!av.ok}
-                            onClick={() => askConfirmQueueAction(tr, "USER_NEXT", "Siguiente")}
+                            onClick={() => solicitarConfirmarAccionCola(tr, "USER_NEXT", "Siguiente")}
                           >
                             Siguiente
                           </button>
                           <button
                             className="btn btn-sm"
                             disabled={!av.ok}
-                            onClick={() => askConfirmQueueAction(tr, "USER_QUEUE", "Agregar a cola")}
+                            onClick={() => solicitarConfirmarAccionCola(tr, "USER_QUEUE", "Agregar a cola")}
                           >
                             Agregar a cola
                           </button>
                           <button
                             className="btn btn-sm"
                             disabled={!av.ok}
-                            onClick={() => askConfirmQueueAction(tr, "USER_MIX_NOW", "Mezclar ahora")}
+                            onClick={() => solicitarConfirmarAccionCola(tr, "USER_MIX_NOW", "Mezclar ahora")}
                           >
                             Mezclar ahora
                           </button>
@@ -1045,7 +1045,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <button className="btn btn-primary" onClick={handleApplyLiveContext}>
+                  <button className="btn btn-primary" onClick={manejarAplicarContextoEnVivo}>
                     Aplicar nuevo ambiente
                   </button>
                 </div>

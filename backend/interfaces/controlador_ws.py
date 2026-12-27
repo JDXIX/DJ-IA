@@ -8,12 +8,12 @@ from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from backend.application.ports import IEventPublisherPort
+from backend.application.puertos import IEventPublisherPort
 
 logger = logging.getLogger("dj_ia.ws")
 
 
-class WebSocketHub(IEventPublisherPort):
+class CentroWebSocket(IEventPublisherPort):
     def __init__(self) -> None:
         self._connections: set[WebSocket] = set()
         self._loop: Optional[asyncio.AbstractEventLoop] = None
@@ -21,11 +21,11 @@ class WebSocketHub(IEventPublisherPort):
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
 
-    async def connect(self, ws: WebSocket) -> None:
+    async def conectar(self, ws: WebSocket) -> None:
         await ws.accept()
         self._connections.add(ws)
 
-    def disconnect(self, ws: WebSocket) -> None:
+    def desconectar(self, ws: WebSocket) -> None:
         self._connections.discard(ws)
 
     async def broadcast(self, event_type: str, payload: dict[str, Any]) -> None:
@@ -41,7 +41,7 @@ class WebSocketHub(IEventPublisherPort):
         for ws in dead:
             self._connections.discard(ws)
 
-    def publish(self, event_type: str, payload: dict[str, Any]) -> None:
+    def publicar(self, event_type: str, payload: dict[str, Any]) -> None:
         if self._loop is None or not self._loop.is_running():
             return
         try:
@@ -50,13 +50,13 @@ class WebSocketHub(IEventPublisherPort):
             logger.debug("No se pudo publicar evento WS %s: %s", event_type, exc)
 
 
-def create_ws_router(hub: WebSocketHub, get_state_fn: Callable[[], Optional[dict[str, Any]]]) -> APIRouter:
+def create_ws_router(hub: CentroWebSocket, get_state_fn: Callable[[], Optional[dict[str, Any]]]) -> APIRouter:
     router = APIRouter()
 
     @router.websocket("/ws/session")
     async def session_ws(ws: WebSocket) -> None:
         hub.bind_loop(asyncio.get_running_loop())
-        await hub.connect(ws)
+        await hub.conectar(ws)
         try:
             # Emitir estado en vivo a 10 Hz mientras el cliente esté conectado
             while True:
@@ -66,8 +66,8 @@ def create_ws_router(hub: WebSocketHub, get_state_fn: Callable[[], Optional[dict
                 )
                 await asyncio.sleep(0.1)
         except WebSocketDisconnect:
-            hub.disconnect(ws)
+            hub.desconectar(ws)
         except Exception:
-            hub.disconnect(ws)
+            hub.desconectar(ws)
 
     return router

@@ -13,17 +13,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.application.use_cases import DJSessionOrchestrator
+from backend.application.casos_uso import OrquestadorSesionDJ
 from backend.infrastructure import (
-    AudioAnalyzerAdapter,
-    AudioEngineAdapter,
-    CacheManagerAdapter,
-    ConnectivityAdapter,
-    LocalLibraryAdapter,
-    SQLiteRepository,
-    YouTubeAdapter,
+    AdaptadorAnalizadorAudio,
+    AdaptadorMotorAudio,
+    AdaptadorGestorCache,
+    AdaptadorConectividad,
+    AdaptadorBibliotecaLocal,
+    RepositorioSQLite,
+    AdaptadorYouTube,
 )
-from backend.interfaces import WebSocketHub, create_rest_router, create_ws_router
+from backend.interfaces import CentroWebSocket, create_rest_router, create_ws_router
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
 
@@ -39,16 +39,17 @@ def create_app(
     cache_dir = str(base_data / "cache")
     local_music_dir = str(base_data / "local_music")
 
-    repo = SQLiteRepository(db_path=db_path)
-    cache_mgr = CacheManagerAdapter(db_path=db_path, cache_dir=cache_dir, max_bytes=cache_max_bytes)
-    yt_adapter = YouTubeAdapter()
-    local_adapter = LocalLibraryAdapter(music_dir=local_music_dir)
-    analyzer = AudioAnalyzerAdapter()
-    audio_engine = AudioEngineAdapter(headless=headless_audio)
-    connectivity = ConnectivityAdapter()
-    ws_hub = WebSocketHub()
+    repo = RepositorioSQLite(db_path=db_path)
+    cache_mgr = AdaptadorGestorCache(db_path=db_path, cache_dir=cache_dir, max_bytes=cache_max_bytes)
+    yt_adapter = AdaptadorYouTube()
+    local_adapter = AdaptadorBibliotecaLocal(music_dir=local_music_dir)
+    analyzer = AdaptadorAnalizadorAudio()
+    analyzer.iniciar_precalentamiento_acustico()
+    audio_engine = AdaptadorMotorAudio(headless=headless_audio)
+    connectivity = AdaptadorConectividad()
+    ws_hub = CentroWebSocket()
 
-    orchestrator = DJSessionOrchestrator(
+    orchestrator = OrquestadorSesionDJ(
         session_repo=repo,
         track_repo=repo,
         decision_log_repo=repo,
@@ -71,7 +72,7 @@ def create_app(
         allow_headers=["*"],
     )
     app.include_router(create_rest_router(orchestrator))
-    app.include_router(create_ws_router(ws_hub, orchestrator.get_current_session))
+    app.include_router(create_ws_router(ws_hub, orchestrator.obtener_sesion_actual))
 
     # Servir frontend compilado si existe (un solo comando para producción local)
     dist_dir = root_dir / "frontend" / "dist"

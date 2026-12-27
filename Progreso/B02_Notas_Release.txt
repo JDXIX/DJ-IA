@@ -1,0 +1,13 @@
+DJ IA - Notas de Release Bloque B02 (v1.1)
+
+Resumen de mejoras de fluidez, rendimiento y estandarizacion de codigo a español latino (rama main, tag b02-v1.1):
+
+- Soporte configurable de clientes de extraccion en YouTube (mweb y web_embedded por defecto) con reintento multi-cliente y preservacion del manejo controlado de DRM y errores.
+- Desacople de locks en el orquestador de sesion: la descarga y el analisis de la pista inicial ahora se ejecutan fuera del lock de estado para no congelar el volumen ni la interfaz.
+- Separacion del control de volumen en un lock independiente dentro del motor de audio DSP para evitar bloqueos entre controles de interfaz y procesamiento de audio.
+- Precalentamiento JIT de librosa y numba en un hilo secundario al iniciar la aplicacion sin bloquear el arranque del servidor HTTP.
+- Refactor de los 14 modulos del backend, clases principales, tipos del frontend y documentacion tecnica a español latino en ASCII limpio (DEC-016), manteniendo intactos los contratos HTTP y WebSocket.
+- Suite de pruebas automatizadas ampliada a 10 de 10 pruebas aprobadas en pytest (incluyendo aislamiento de dominio, volumen sin bloqueo, extractor_args y precalentamiento acustico) y compilacion de produccion del frontend sin errores.
+- Nota de validacion: este bloque queda verificado de forma automatizada; la validacion audible integral en parlantes reales se difiere al bloque B08 por decision del usuario.
+
+Siguiente bloque planificado (B03): evaluar e integrar Spotify Pedalboard (EQ de 3 bandas, filtros resonantes, Echo-Out y Reverb al BPM), sincronizacion de fase al sample, mesa DJ colapsable con seek y resolucion automatica multi-fuente ante DRM.

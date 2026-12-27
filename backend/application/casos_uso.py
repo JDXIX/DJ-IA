@@ -6,20 +6,20 @@ import threading
 from typing import Any, Optional
 from uuid import UUID, uuid4
 
-from backend.domain.entities import Session, SessionEvent, Track
-from backend.domain.services import TrackScoringService, TransitionPlannerService
-from backend.domain.value_objects import (
-    AvailabilityStatus,
-    ChangePace,
-    MusicalContext,
-    PartyPhase,
-    QueueItemOrigin,
-    SessionStatus,
-    TrackSourceType,
+from backend.domain.entidades import Sesion, EventoSesion, Pista
+from backend.domain.servicios import ServicioPuntuacionPistas, ServicioPlanificadorTransiciones
+from backend.domain.objetos_valor import (
+    EstadoDisponibilidad,
+    RitmoCambio,
+    ContextoMusical,
+    FaseFiesta,
+    OrigenElementoCola,
+    EstadoSesion,
+    TipoFuentePista,
 )
-from .ports import (
-    AddQueueCommand,
-    ChangeContextCommand,
+from .puertos import (
+    ComandoAgregarCola,
+    ComandoCambiarContexto,
     IAudioAnalyzerPort,
     IAudioEnginePort,
     ICacheManagerPort,
@@ -31,13 +31,13 @@ from .ports import (
     ISessionRepository,
     ISessionUseCasePort,
     ITrackRepository,
-    StartSessionCommand,
+    ComandoIniciarSesion,
 )
 
-logger = logging.getLogger("dj_ia.use_cases")
+logger = logging.getLogger("dj_ia.casos_uso")
 
 
-class DJSessionOrchestrator(ISessionUseCasePort):
+class OrquestadorSesionDJ(ISessionUseCasePort):
     """Implementa IInputPort orquestando Dominio y puertos IOutputPort (DIP)."""
 
     def __init__(
@@ -66,8 +66,8 @@ class DJSessionOrchestrator(ISessionUseCasePort):
         self._publisher = event_publisher
         self._preset_history_repo = preset_history_repo
 
-        self._scoring = TrackScoringService()
-        self._planner = TransitionPlannerService()
+        self._scoring = ServicioPuntuacionPistas()
+        self._planner = ServicioPlanificadorTransiciones()
 
         self._lock = threading.RLock()
         self._prep_generation = 0
@@ -76,31 +76,31 @@ class DJSessionOrchestrator(ISessionUseCasePort):
         self._status_notice: str = ""
 
         # Recuperar sesión activa si existía en SQLite (RF-062)
-        self._session: Optional[Session] = self._session_repo.get_active()
-        self._audio_engine.set_on_track_changed(self._on_engine_track_changed)
+        self._session: Optional[Sesion] = self._session_repo.get_active()
+        self._audio_engine.establecer_al_cambiar_pista(self._on_engine_track_changed)
 
     # ==================== IInputPort ====================
 
-    def get_suggestions(self, event_type: str, mood: str, intensity: str) -> dict[str, Any]:
+    def obtener_sugerencias(self, event_type: str, mood: str, intensity: str) -> dict[str, Any]:
         return self._analyzer.suggest_preferences(event_type, mood, intensity)
 
-    def start_session(self, cmd: StartSessionCommand) -> dict[str, Any]:
-        with self._lock:
-            if not cmd.surprise_me:
-                if cmd.initial_track_id is None or not cmd.initial_track_confirmed:
-                    raise ValueError(
-                        "Para iniciar manualmente debes seleccionar una pista y confirmarla en la alerta (RN-05)."
-                    )
+    def iniciar_sesion(self, cmd: ComandoIniciarSesion) -> dict[str, Any]:
+        if not cmd.surprise_me:
+            if cmd.initial_track_id is None or not cmd.initial_track_confirmed:
+                raise ValueError(
+                    "Para iniciar manualmente debes seleccionar una pista y confirmarla en la alerta (RN-05)."
+                )
 
+        with self._lock:
             # Si había sesión previa activa, cerrarla suavemente
-            if self._session is not None and self._session.status not in (SessionStatus.ENDED,):
-                self._audio_engine.fade_out_and_stop(0.6)
+            if self._session is not None and self._session.status not in (EstadoSesion.ENDED,):
+                self._audio_engine.desvanecer_y_detener(0.6)
                 self._session.finalize()
                 self._session_repo.save(self._session)
 
-            session = Session(
+            session = Sesion(
                 session_id=uuid4(),
-                status=SessionStatus.ACTIVE,
+                status=EstadoSesion.ACTIVE,
                 context=cmd.context,
                 active_deck="A",
             )
@@ -109,49 +109,56 @@ class DJSessionOrchestrator(ISessionUseCasePort):
             self._preparing_track_id = None
             self._status_notice = ""
 
-            # Elegir y preparar primera pista con resiliencia ante fallos de YouTube (RF-019, RNF-04)
-            wav_path: Optional[str] = None
-            first_track: Optional[Track] = None
+        # Elegir y preparar primera pista fuera del lock.
+        # Descargas, análisis y red pueden tardar; no deben bloquear volumen ni controles UI.
+        wav_path: Optional[str] = None
+        first_track: Optional[Pista] = None
 
-            if cmd.surprise_me:
-                for _ in range(5):
-                    cand = self._discover_best_candidate(session, current_track=None)
-                    if cand is None:
-                        break
-                    try:
-                        wav_path, first_track = self._ensure_track_ready(cand, pinned=True)
-                        break
-                    except Exception as exc:
-                        logger.warning("Falló descarga inicial de %s: %s. Probando alternativa.", cand.title, exc)
-                        cand.availability = AvailabilityStatus.UNAVAILABLE
-                        self._track_repo.save(cand)
-                if first_track is None or wav_path is None:
-                    self._session = None
-                    raise RuntimeError(
-                        "No se pudo obtener una pista procesable en YouTube ni en la biblioteca local para este contexto."
-                    )
-            else:
-                assert cmd.initial_track_id is not None
-                first_track = self._track_repo.get_by_id(cmd.initial_track_id)
-                if first_track is None:
-                    self._session = None
-                    raise ValueError("La pista inicial seleccionada no existe en el catálogo.")
-                if not first_track.is_mixable():
-                    self._session = None
-                    raise ValueError("La pista seleccionada no tiene audio procesable para mezcla (RN-12).")
+        if cmd.surprise_me:
+            for _ in range(5):
+                cand = self._discover_best_candidate(session, current_track=None)
+                if cand is None:
+                    break
                 try:
-                    wav_path, first_track = self._ensure_track_ready(first_track, pinned=True)
+                    wav_path, first_track = self._ensure_track_ready(cand, pinned=True)
+                    break
                 except Exception as exc:
-                    first_track.availability = AvailabilityStatus.UNAVAILABLE
+                    logger.warning("Falló descarga inicial de %s: %s. Probando alternativa.", cand.title, exc)
+                    cand.availability = EstadoDisponibilidad.UNAVAILABLE
+                    self._track_repo.save(cand)
+            if first_track is None or wav_path is None:
+                with self._lock:
+                    self._session = None
+                raise RuntimeError(
+                    "No se pudo obtener una pista procesable en YouTube ni en la biblioteca local para este contexto."
+                )
+        else:
+            assert cmd.initial_track_id is not None
+            first_track = self._track_repo.get_by_id(cmd.initial_track_id)
+            if first_track is None:
+                with self._lock:
+                    self._session = None
+                raise ValueError("La pista inicial seleccionada no existe en el catálogo.")
+            if not first_track.is_mixable():
+                with self._lock:
+                    self._session = None
+                raise ValueError("La pista seleccionada no tiene audio procesable para mezcla (RN-12).")
+            try:
+                wav_path, first_track = self._ensure_track_ready(first_track, pinned=True)
+            except Exception as exc:
+                with self._lock:
+                    first_track.availability = EstadoDisponibilidad.UNAVAILABLE
                     self._track_repo.save(first_track)
                     self._session = None
-                    raise RuntimeError(str(exc)) from exc
+                raise RuntimeError(str(exc)) from exc
+
+        with self._lock:
             gain_db = first_track.loudness.gain_adjustment_db if first_track.loudness else 0.0
             cue_in = first_track.acoustic_profile.cue_in_seconds if first_track.acoustic_profile else 0.0
 
             session.current_track_id = first_track.track_id
             session.record_event(
-                SessionEvent(
+                EventoSesion(
                     event_id=uuid4(),
                     action_type="PLAYED",
                     track_id=first_track.track_id,
@@ -159,8 +166,8 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                 )
             )
             self._session_repo.save(session)
-            self._audio_engine.set_volume(session.master_volume, session.muted)
-            self._audio_engine.start_track("A", wav_path, first_track.track_id, gain_db, cue_in)
+            self._audio_engine.establecer_volumen(session.master_volume, session.muted)
+            self._audio_engine.iniciar_pista("A", wav_path, first_track.track_id, gain_db, cue_in)
 
             self._decision_log_repo.log_decision(
                 session_id=session.session_id,
@@ -173,15 +180,15 @@ class DJSessionOrchestrator(ISessionUseCasePort):
 
             # Disparar preparación anticipada en segundo plano (RF-025)
             self._schedule_prepare_next(urgent=False)
-            snapshot = self.get_current_session() or {}
-            self._publisher.publish("session_started", snapshot)
+            snapshot = self.obtener_sesion_actual() or {}
+            self._publisher.publicar("session_started", snapshot)
             return snapshot
 
-    def get_current_session(self) -> Optional[dict[str, Any]]:
+    def obtener_sesion_actual(self) -> Optional[dict[str, Any]]:
         with self._lock:
             if self._session is None:
                 self._session = self._session_repo.get_active()
-            if self._session is None or self._session.status == SessionStatus.ENDED:
+            if self._session is None or self._session.status == EstadoSesion.ENDED:
                 return None
 
             s = self._session
@@ -212,7 +219,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                     }
                 )
 
-            playback = self._audio_engine.get_playback_state()
+            playback = self._audio_engine.obtener_estado_reproduccion()
             plan = s.active_transition_plan
             return {
                 "session_id": str(s.session_id),
@@ -268,11 +275,11 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                 "queue": queue_dto,
             }
 
-    def search_catalog(self, query: str, source: str = "all") -> list[dict[str, Any]]:
+    def buscar_catalogo(self, query: str, source: str = "all") -> list[dict[str, Any]]:
         q = query.strip()
         if not q:
             return []
-        results: list[Track] = []
+        results: list[Pista] = []
         if source in ("all", "local"):
             try:
                 results.extend(self._local_source.search(q, max_results=6))
@@ -280,7 +287,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                 logger.warning("Error buscando en biblioteca local: %s", exc)
 
         if source in ("all", "youtube"):
-            if self._connectivity.is_online():
+            if self._connectivity.esta_en_linea():
                 try:
                     yt_tracks = self._youtube_source.search(q, max_results=8)
                     results.extend(yt_tracks)
@@ -302,7 +309,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
             out.append(self._track_to_dict(tr))
         return out
 
-    def add_to_queue(self, cmd: AddQueueCommand) -> dict[str, Any]:
+    def agregar_a_cola(self, cmd: ComandoAgregarCola) -> dict[str, Any]:
         with self._lock:
             s = self._require_active_session()
             tr = self._track_repo.get_by_id(cmd.track_id)
@@ -316,15 +323,15 @@ class DJSessionOrchestrator(ISessionUseCasePort):
 
             # Si quedó al frente de la cola, cancelar precarga previa sin cortar el deck activo (HU-06)
             if item.position == 0:
-                self._audio_engine.cancel_preload()
+                self._audio_engine.cancelar_precarga()
                 self._prepared_track_id = None
-                self._schedule_prepare_next(urgent=(cmd.origin == QueueItemOrigin.USER_MIX_NOW))
+                self._schedule_prepare_next(urgent=(cmd.origin == OrigenElementoCola.USER_MIX_NOW))
 
-            snapshot = self.get_current_session() or {}
-            self._publisher.publish("queue_updated", snapshot)
+            snapshot = self.obtener_sesion_actual() or {}
+            self._publisher.publicar("queue_updated", snapshot)
             return snapshot
 
-    def remove_from_queue(self, item_id: UUID) -> dict[str, Any]:
+    def quitar_de_cola(self, item_id: UUID) -> dict[str, Any]:
         with self._lock:
             s = self._require_active_session()
             removed_track_id = next((i.track_id for i in s.queue if i.item_id == item_id), None)
@@ -333,53 +340,53 @@ class DJSessionOrchestrator(ISessionUseCasePort):
             self._session_repo.save(s)
 
             if was_first or (removed_track_id and removed_track_id in (self._prepared_track_id, self._preparing_track_id)):
-                self._audio_engine.cancel_preload()
+                self._audio_engine.cancelar_precarga()
                 self._prepared_track_id = None
                 self._schedule_prepare_next(urgent=False)
 
-            snapshot = self.get_current_session() or {}
-            self._publisher.publish("queue_updated", snapshot)
+            snapshot = self.obtener_sesion_actual() or {}
+            self._publisher.publicar("queue_updated", snapshot)
             return snapshot
 
-    def reorder_queue(self, ordered_item_ids: list[UUID]) -> dict[str, Any]:
+    def reordenar_cola(self, ordered_item_ids: list[UUID]) -> dict[str, Any]:
         with self._lock:
             s = self._require_active_session()
             prev_first = s.queue[0].track_id if s.queue else None
-            s.reorder_queue(ordered_item_ids)
+            s.reordenar_cola(ordered_item_ids)
             self._session_repo.save(s)
             new_first = s.queue[0].track_id if s.queue else None
             if new_first != prev_first:
-                self._audio_engine.cancel_preload()
+                self._audio_engine.cancelar_precarga()
                 self._prepared_track_id = None
                 self._schedule_prepare_next(urgent=False)
-            snapshot = self.get_current_session() or {}
-            self._publisher.publish("queue_updated", snapshot)
+            snapshot = self.obtener_sesion_actual() or {}
+            self._publisher.publicar("queue_updated", snapshot)
             return snapshot
 
-    def change_context(self, cmd: ChangeContextCommand) -> dict[str, Any]:
+    def cambiar_contexto(self, cmd: ComandoCambiarContexto) -> dict[str, Any]:
         with self._lock:
             s = self._require_active_session()
-            s.change_context(cmd.context, cmd.pace)
+            s.cambiar_contexto(cmd.context, cmd.pace)
             self._session_repo.save(s)
 
             # Si no hay pedidos manuales al frente y el cambio es inmediato, cancelar precarga IA y preparar ya
             has_manual_first = bool(s.queue and s.queue[0].is_user_request())
             if not has_manual_first:
-                self._audio_engine.cancel_preload()
+                self._audio_engine.cancelar_precarga()
                 self._prepared_track_id = None
-                self._schedule_prepare_next(urgent=(cmd.pace == ChangePace.AS_SOON_AS_POSSIBLE))
+                self._schedule_prepare_next(urgent=(cmd.pace == RitmoCambio.AS_SOON_AS_POSSIBLE))
 
-            snapshot = self.get_current_session() or {}
-            self._publisher.publish("context_changed", snapshot)
+            snapshot = self.obtener_sesion_actual() or {}
+            self._publisher.publicar("context_changed", snapshot)
             return snapshot
 
-    def skip_current(self) -> dict[str, Any]:
+    def saltar_actual(self) -> dict[str, Any]:
         """RF-023: acción directa en 1 clic con transición rápida y limpia."""
         with self._lock:
             s = self._require_active_session()
             if s.current_track_id:
                 s.record_event(
-                    SessionEvent(
+                    EventoSesion(
                         event_id=uuid4(),
                         action_type="SKIPPED",
                         track_id=s.current_track_id,
@@ -388,94 +395,96 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                 )
                 self._session_repo.save(s)
 
-            if self._audio_engine.trigger_immediate_transition(duration_seconds=2.5):
-                return self.get_current_session() or {}
+            if self._audio_engine.activar_transicion_inmediata(duration_seconds=2.5):
+                return self.obtener_sesion_actual() or {}
 
             # Si aún no estaba lista la siguiente pista, prepararla urgente
             self._schedule_prepare_next(urgent=True)
-            return self.get_current_session() or {}
+            return self.obtener_sesion_actual() or {}
 
-    def pause(self) -> dict[str, Any]:
+    def pausar(self) -> dict[str, Any]:
         with self._lock:
             s = self._require_active_session()
-            s.status = SessionStatus.PAUSED
-            self._audio_engine.pause()
+            s.status = EstadoSesion.PAUSED
+            self._audio_engine.pausar()
             self._session_repo.save(s)
-            snapshot = self.get_current_session() or {}
-            self._publisher.publish("playback_paused", snapshot)
+            snapshot = self.obtener_sesion_actual() or {}
+            self._publisher.publicar("playback_paused", snapshot)
             return snapshot
 
-    def resume(self) -> dict[str, Any]:
+    def reanudar(self) -> dict[str, Any]:
         with self._lock:
             s = self._require_active_session()
-            s.status = SessionStatus.OFFLINE_FALLBACK if s.offline_mode else SessionStatus.ACTIVE
-            self._audio_engine.resume()
+            s.status = EstadoSesion.OFFLINE_FALLBACK if s.offline_mode else EstadoSesion.ACTIVE
+            self._audio_engine.reanudar()
             self._session_repo.save(s)
-            snapshot = self.get_current_session() or {}
-            self._publisher.publish("playback_resumed", snapshot)
+            snapshot = self.obtener_sesion_actual() or {}
+            self._publisher.publicar("playback_resumed", snapshot)
             return snapshot
 
-    def set_volume(self, volume: float, muted: Optional[bool] = None) -> dict[str, Any]:
-        # Aplicar inmediatamente al motor de audio para respuesta instantánea (0 ms de delay)
-        s = self._require_active_session()
+    def establecer_volumen(self, volume: float, muted: Optional[bool] = None) -> dict[str, Any]:
         new_vol = max(0.0, min(1.0, float(volume)))
-        new_muted = s.muted if muted is None else bool(muted)
-        self._audio_engine.set_volume(new_vol, new_muted)
         with self._lock:
-            s.set_volume(new_vol, new_muted)
-            self._session_repo.save(s)
-            return self.get_current_session() or {}
+            s = self._require_active_session()
+            new_muted = s.muted if muted is None else bool(muted)
 
-    def set_party_phase(self, phase: Optional[PartyPhase], locked: bool = True) -> dict[str, Any]:
+        # El motor aplica el volumen fuera del lock de sesión y sin esperas largas.
+        self._audio_engine.establecer_volumen(new_vol, new_muted)
+        with self._lock:
+            s.establecer_volumen(new_vol, new_muted)
+            self._session_repo.save(s)
+            return self.obtener_sesion_actual() or {}
+
+    def establecer_fase_fiesta(self, phase: Optional[FaseFiesta], locked: bool = True) -> dict[str, Any]:
         with self._lock:
             s = self._require_active_session()
             if phase is None:
                 s.phase_locked = False
                 s.advance_phase_if_auto()
             else:
-                s.set_party_phase(phase, locked=locked)
+                s.establecer_fase_fiesta(phase, locked=locked)
             self._session_repo.save(s)
             has_manual_first = bool(s.queue and s.queue[0].is_user_request())
             if not has_manual_first:
-                self._audio_engine.cancel_preload()
+                self._audio_engine.cancelar_precarga()
                 self._prepared_track_id = None
                 self._schedule_prepare_next(urgent=False)
-            snapshot = self.get_current_session() or {}
-            self._publisher.publish("phase_changed", snapshot)
+            snapshot = self.obtener_sesion_actual() or {}
+            self._publisher.publicar("phase_changed", snapshot)
             return snapshot
 
-    def list_presets(self) -> list[dict[str, Any]]:
+    def listar_preajustes(self) -> list[dict[str, Any]]:
         if self._preset_history_repo is None:
             return []
-        return self._preset_history_repo.list_presets()
+        return self._preset_history_repo.listar_preajustes()
 
-    def save_preset(self, name: str, context: MusicalContext) -> dict[str, Any]:
+    def guardar_preajuste(self, name: str, context: ContextoMusical) -> dict[str, Any]:
         if self._preset_history_repo is None:
             raise RuntimeError("Repositorio de favoritos no configurado.")
         if not name.strip():
             raise ValueError("El nombre del favorito no puede estar vacío.")
-        return self._preset_history_repo.save_preset(name, context)
+        return self._preset_history_repo.guardar_preajuste(name, context)
 
-    def delete_preset(self, preset_id: str) -> bool:
+    def eliminar_preajuste(self, preset_id: str) -> bool:
         if self._preset_history_repo is None:
             return False
-        return self._preset_history_repo.delete_preset(preset_id)
+        return self._preset_history_repo.eliminar_preajuste(preset_id)
 
-    def list_history(self) -> list[dict[str, Any]]:
+    def listar_historial(self) -> list[dict[str, Any]]:
         if self._preset_history_repo is None:
             return []
         return self._preset_history_repo.list_session_summaries()
 
-    def finalize_session(self) -> dict[str, Any]:
+    def finalizar_sesion(self) -> dict[str, Any]:
         """RF-061 + RF-058 + RF-056: guarda resumen, fade-out corto, limpia caché temporal y cierra."""
         with self._lock:
             self._prep_generation += 1
             if self._session is None:
-                self._cache_manager.clear_session_cache()
+                self._cache_manager.limpiar_cache_sesion()
                 return {"status": "ENDED", "cache_cleared": True}
 
             s = self._session
-            s.status = SessionStatus.FINALIZING
+            s.status = EstadoSesion.FINALIZING
             self._session_repo.save(s)
 
             # Guardar resumen en historial (RF-056)
@@ -489,8 +498,8 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                 top_artists = [a for a, _ in sorted(artist_counts.items(), key=lambda x: x[1], reverse=True)]
                 self._preset_history_repo.save_session_summary(s, top_artists)
 
-            self._audio_engine.fade_out_and_stop(duration_seconds=1.5)
-            removed = self._cache_manager.clear_session_cache()
+            self._audio_engine.desvanecer_y_detener(duration_seconds=1.5)
+            removed = self._cache_manager.limpiar_cache_sesion()
             s.finalize()
             self._session_repo.save(s)
             self._session = None
@@ -499,10 +508,10 @@ class DJSessionOrchestrator(ISessionUseCasePort):
             self._status_notice = ""
 
             payload = {"status": "ENDED", "cache_files_removed": removed}
-            self._publisher.publish("session_finalized", payload)
+            self._publisher.publicar("session_finalized", payload)
             return payload
 
-    # ==================== Preparación en 2.º plano y Callbacks ====================
+    # ==================== Preparación en 2.º plano y callbacks ====================
 
     def _schedule_prepare_next(self, urgent: bool) -> None:
         with self._lock:
@@ -515,7 +524,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
         try:
             with self._lock:
                 s = self._session
-                if s is None or s.status in (SessionStatus.FINALIZING, SessionStatus.ENDED):
+                if s is None or s.status in (EstadoSesion.FINALIZING, EstadoSesion.ENDED):
                     return
                 current_track = self._track_repo.get_by_id(s.current_track_id) if s.current_track_id else None
                 if current_track is None:
@@ -527,7 +536,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                     origin_label = s.queue[0].origin.value
                 else:
                     next_track = None
-                    origin_label = QueueItemOrigin.AI_AUTO.value
+                    origin_label = OrigenElementoCola.AI_AUTO.value
 
             if next_track is None:
                 next_track = self._discover_best_candidate(s, current_track)
@@ -538,7 +547,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                     if generation != self._prep_generation or self._session is None:
                         return
                     self._session.enqueue_track(
-                        next_track.track_id, QueueItemOrigin.AI_AUTO, confirmed_by_user=False
+                        next_track.track_id, OrigenElementoCola.AI_AUTO, confirmed_by_user=False
                     )
                     self._session_repo.save(self._session)
 
@@ -546,7 +555,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                 if generation != self._prep_generation:
                     return
                 self._preparing_track_id = next_track.track_id
-            self._publisher.publish("preparing_next", self.get_current_session() or {})
+            self._publisher.publicar("preparing_next", self.obtener_sesion_actual() or {})
 
             # 2. Descargar + analizar en segundo plano (sin sostener el lock)
             try:
@@ -554,7 +563,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
             except Exception as exc:
                 logger.warning("Falló preparación de pista %s: %s. Buscando alternativa.", next_track.title, exc)
                 # RNF-04 / RF-019: marcar no disponible, quitar de cola y reintentar otra alternativa
-                next_track.availability = AvailabilityStatus.UNAVAILABLE
+                next_track.availability = EstadoDisponibilidad.UNAVAILABLE
                 self._track_repo.save(next_track)
                 with self._lock:
                     if self._session and self._session.queue and self._session.queue[0].track_id == next_track.track_id:
@@ -567,10 +576,10 @@ class DJSessionOrchestrator(ISessionUseCasePort):
 
             with self._lock:
                 if generation != self._prep_generation or self._session is None:
-                    self._cache_manager.set_pinned(ready_track.track_id, False)
+                    self._cache_manager.establecer_fijado(ready_track.track_id, False)
                     return
 
-                playback = self._audio_engine.get_playback_state()
+                playback = self._audio_engine.obtener_estado_reproduccion()
                 pos_sec = float(playback.get("position_seconds", 0.0))
                 plan = self._planner.plan_transition(
                     from_track=current_track,
@@ -585,7 +594,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
 
                 target_deck = "B" if playback.get("active_deck", self._session.active_deck) == "A" else "A"
                 gain_db = ready_track.loudness.gain_adjustment_db if ready_track.loudness else 0.0
-                self._audio_engine.preload_next(
+                self._audio_engine.precargar_siguiente(
                     deck=target_deck,
                     wav_path=wav_path,
                     track_id=ready_track.track_id,
@@ -605,11 +614,11 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                 )
 
                 if urgent:
-                    self._audio_engine.trigger_immediate_transition(
+                    self._audio_engine.activar_transicion_inmediata(
                         duration_seconds=float(plan.target_duration_seconds)
                     )
 
-            self._publisher.publish("next_ready", self.get_current_session() or {})
+            self._publisher.publicar("next_ready", self.obtener_sesion_actual() or {})
         except Exception as exc:
             logger.exception("Error inesperado en preparación anticipada: %s", exc)
             with self._lock:
@@ -618,11 +627,11 @@ class DJSessionOrchestrator(ISessionUseCasePort):
     def _on_engine_track_changed(self, new_track_id: UUID, new_active_deck: str) -> None:
         with self._lock:
             s = self._session
-            if s is None or s.status in (SessionStatus.FINALIZING, SessionStatus.ENDED):
+            if s is None or s.status in (EstadoSesion.FINALIZING, EstadoSesion.ENDED):
                 return
             old_track_id = s.current_track_id
             if old_track_id:
-                self._cache_manager.set_pinned(old_track_id, False)
+                self._cache_manager.establecer_fijado(old_track_id, False)
 
             s.current_track_id = new_track_id
             s.active_deck = new_active_deck
@@ -631,7 +640,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
                 s.pop_next_queue_item()
 
             s.record_event(
-                SessionEvent(
+                EventoSesion(
                     event_id=uuid4(),
                     action_type="PLAYED",
                     track_id=new_track_id,
@@ -641,16 +650,16 @@ class DJSessionOrchestrator(ISessionUseCasePort):
             s.advance_phase_if_auto()
             self._prepared_track_id = None
             self._session_repo.save(s)
-            self._cache_manager.enforce_limit()
+            self._cache_manager.aplicar_limite()
 
-        self._publisher.publish("track_changed", self.get_current_session() or {})
+        self._publisher.publicar("track_changed", self.obtener_sesion_actual() or {})
         self._schedule_prepare_next(urgent=False)
 
     # ==================== Helpers internos ====================
 
-    def _discover_best_candidate(self, session: Session, current_track: Optional[Track]) -> Optional[Track]:
-        online = self._connectivity.is_online()
-        candidates: list[Track] = []
+    def _discover_best_candidate(self, session: Sesion, current_track: Optional[Pista]) -> Optional[Pista]:
+        online = self._connectivity.esta_en_linea()
+        candidates: list[Pista] = []
 
         if online:
             self._set_offline(False)
@@ -710,7 +719,7 @@ class DJSessionOrchestrator(ISessionUseCasePort):
         return ranked[0].track if ranked else None
 
     @staticmethod
-    def _build_discovery_queries(session: Session) -> list[str]:
+    def _build_discovery_queries(session: Sesion) -> list[str]:
         ctx = session.context
         queries: list[str] = []
         # Si el usuario especificó artistas (RN-16: puede ser un set completo de 1 artista)
@@ -725,15 +734,15 @@ class DJSessionOrchestrator(ISessionUseCasePort):
             queries.append(f"{ctx.mood} fiesta latina")
         return queries[:4]
 
-    def _ensure_track_ready(self, track: Track, pinned: bool) -> tuple[str, Track]:
-        cached = self._cache_manager.get_cached_path(track.track_id)
+    def _ensure_track_ready(self, track: Pista, pinned: bool) -> tuple[str, Pista]:
+        cached = self._cache_manager.obtener_ruta_cache(track.track_id)
         if cached:
             wav_path = cached
-            self._cache_manager.set_pinned(track.track_id, pinned)
+            self._cache_manager.establecer_fijado(track.track_id, pinned)
         else:
-            source = self._youtube_source if track.source_type == TrackSourceType.YOUTUBE else self._local_source
-            wav_path = source.fetch_audio_file(track, self._cache_manager.get_cache_dir())
-            entry = self._cache_manager.register_file(track.track_id, wav_path, pinned=pinned)
+            source = self._youtube_source if track.source_type == TipoFuentePista.YOUTUBE else self._local_source
+            wav_path = source.obtener_archivo_audio(track, self._cache_manager.obtener_directorio_cache())
+            entry = self._cache_manager.registrar_archivo(track.track_id, wav_path, pinned=pinned)
             track.cache_entry = entry
 
         if track.acoustic_profile is None or track.loudness is None:
@@ -749,29 +758,29 @@ class DJSessionOrchestrator(ISessionUseCasePort):
             return
         if self._session.offline_mode != offline:
             self._session.offline_mode = offline
-            self._session.status = SessionStatus.OFFLINE_FALLBACK if offline else SessionStatus.ACTIVE
+            self._session.status = EstadoSesion.OFFLINE_FALLBACK if offline else EstadoSesion.ACTIVE
             self._status_notice = (
                 "Sin conexión a internet: reproduciendo desde caché y biblioteca local. Se retomará YouTube al volver la red."
                 if offline
                 else "Conexión recuperada: YouTube activo nuevamente."
             )
             self._session.record_event(
-                SessionEvent(
+                EventoSesion(
                     event_id=uuid4(),
                     action_type="OFFLINE" if offline else "RECOVERED",
                     details=self._status_notice,
                 )
             )
             self._session_repo.save(self._session)
-            self._publisher.publish("connectivity_changed", self.get_current_session() or {})
+            self._publisher.publicar("connectivity_changed", self.obtener_sesion_actual() or {})
 
-    def _require_active_session(self) -> Session:
-        if self._session is None or self._session.status == SessionStatus.ENDED:
+    def _require_active_session(self) -> Sesion:
+        if self._session is None or self._session.status == EstadoSesion.ENDED:
             raise ValueError("No hay una sesión musical activa.")
         return self._session
 
     @staticmethod
-    def _track_to_dict(track: Track) -> dict[str, Any]:
+    def _track_to_dict(track: Pista) -> dict[str, Any]:
         return {
             "track_id": str(track.track_id),
             "source_type": track.source_type.value,

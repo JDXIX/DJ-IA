@@ -1,6 +1,6 @@
-from .ports import (
-    AddQueueCommand,
-    ChangeContextCommand,
+from .puertos import (
+    ComandoAgregarCola,
+    ComandoCambiarContexto,
     IAudioAnalyzerPort,
     IAudioEnginePort,
     ICacheManagerPort,
@@ -12,14 +12,14 @@ from .ports import (
     ISessionRepository,
     ISessionUseCasePort,
     ITrackRepository,
-    StartSessionCommand,
+    ComandoIniciarSesion,
 )
-from .use_cases import DJSessionOrchestrator
+from .casos_uso import OrquestadorSesionDJ
 
 __all__ = [
-    "AddQueueCommand",
-    "ChangeContextCommand",
-    "DJSessionOrchestrator",
+    "ComandoAgregarCola",
+    "ComandoCambiarContexto",
+    "OrquestadorSesionDJ",
     "IAudioAnalyzerPort",
     "IAudioEnginePort",
     "ICacheManagerPort",
@@ -31,5 +31,5 @@ __all__ = [
     "ISessionRepository",
     "ISessionUseCasePort",
     "ITrackRepository",
-    "StartSessionCommand",
+    "ComandoIniciarSesion",
 ]

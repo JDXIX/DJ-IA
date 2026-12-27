@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 
-class SessionStatus(str, Enum):
+class EstadoSesion(str, Enum):
     CONFIGURING = "CONFIGURING"
     ACTIVE = "ACTIVE"
     PAUSED = "PAUSED"
@@ -14,14 +14,14 @@ class SessionStatus(str, Enum):
     ENDED = "ENDED"
 
 
-class IntensityLevel(str, Enum):
+class NivelIntensidad(str, Enum):
     CALM = "CALM"
     MODERATE = "MODERATE"
     HIGH = "HIGH"
     AUTOMATIC = "AUTOMATIC"
 
 
-class PartyPhase(str, Enum):
+class FaseFiesta(str, Enum):
     """Fases reales de evolución de la reunión/fiesta (escalado de ritmo y energía)."""
 
     WARMUP = "WARMUP"        # Calentamiento: entrada suave, groovy
@@ -30,7 +30,7 @@ class PartyPhase(str, Enum):
     COOLDOWN = "COOLDOWN"    # Respiro controlado antes del siguiente pico
 
 
-class TransitionStrategy(str, Enum):
+class EstrategiaTransicion(str, Enum):
     BEATMATCH_EQ_SWAP = "BEATMATCH_EQ_SWAP"      # Beatmatch + time-stretch + EQ 3 bandas Bass-Swap en downbeat
     VOCAL_BEAT_BLEND = "VOCAL_BEAT_BLEND"        # Mezcla creativa: vocal/armónico sobre beat compatible en Camelot+BPM
     FILTER_ECHO_DROP = "FILTER_ECHO_DROP"        # Tensión HPF + Echo-out + entrada explosiva al drop/coro
@@ -39,32 +39,32 @@ class TransitionStrategy(str, Enum):
     SAFE_FALLBACK = "SAFE_FALLBACK"              # Alternativa conservadora para ritmos irregulares (cánticos)
 
 
-class AvailabilityStatus(str, Enum):
+class EstadoDisponibilidad(str, Enum):
     DISCOVERABLE = "DISCOVERABLE"
     PLAYABLE_ONLY = "PLAYABLE_ONLY"
     MIXABLE = "MIXABLE"
     UNAVAILABLE = "UNAVAILABLE"
 
 
-class QueueItemOrigin(str, Enum):
+class OrigenElementoCola(str, Enum):
     USER_NEXT = "USER_NEXT"
     USER_QUEUE = "USER_QUEUE"
     USER_MIX_NOW = "USER_MIX_NOW"
     AI_AUTO = "AI_AUTO"
 
 
-class ChangePace(str, Enum):
+class RitmoCambio(str, Enum):
     GRADUAL = "GRADUAL"
     AS_SOON_AS_POSSIBLE = "AS_SOON_AS_POSSIBLE"
 
 
-class TrackSourceType(str, Enum):
+class TipoFuentePista(str, Enum):
     YOUTUBE = "YOUTUBE"
     LOCAL_FILE = "LOCAL_FILE"
 
 
 @dataclass(frozen=True)
-class TrackSection:
+class SeccionPista:
     """Sección estructural detectada de una pista (RF-040): intro, verse, chorus_drop, breakdown, outro."""
 
     label: str
@@ -74,7 +74,7 @@ class TrackSection:
 
 
 @dataclass(frozen=True)
-class InternalJump:
+class SaltoInterno:
     """Edición interna temporal no destructiva (RF-041, RN-11): ej. intro -> coro."""
 
     from_seconds: float
@@ -83,12 +83,12 @@ class InternalJump:
 
 
 @dataclass(frozen=True)
-class MusicalContext:
+class ContextoMusical:
     """Contexto multidimensional independiente: evento + emoción + intensidad + preferencias (RN-01, RN-02)."""
 
     event_type: str
     mood: str
-    intensity: IntensityLevel
+    intensity: NivelIntensidad
     genres: tuple[str, ...] = field(default_factory=tuple)
     artists: tuple[str, ...] = field(default_factory=tuple)
     allow_artist_set: bool = True  # RN-16: se permite encadenar canciones o sets completos del mismo artista
@@ -101,21 +101,21 @@ class MusicalContext:
 
 
 @dataclass(frozen=True)
-class AcousticProfile:
+class PerfilAcustico:
     bpm: float
     rhythm_stability: float  # 0.0 (irregular, p. ej. cántico) a 1.0 (muy estable)
     energy_score: float  # 0.0 (tranquilo) a 1.0 (muy energético)
     camelot_key: str = ""  # Rueda de Camelot (1A..12B) para mezcla armónica (RF-027)
     beat_timestamps: tuple[float, ...] = field(default_factory=tuple)
     downbeat_timestamps: tuple[float, ...] = field(default_factory=tuple)
-    sections: tuple[TrackSection, ...] = field(default_factory=tuple)
+    sections: tuple[SeccionPista, ...] = field(default_factory=tuple)
     cue_in_seconds: float = 0.0
     drop_seconds: float = 0.0  # Inicio del primer coro/drop de alta energía
     cue_out_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
-class SemanticProfile:
+class PerfilSemantico:
     detected_genres: tuple[str, ...] = field(default_factory=tuple)
     detected_moods: tuple[str, ...] = field(default_factory=tuple)
     region_tag: str = "LATAM_EC"
@@ -123,14 +123,14 @@ class SemanticProfile:
 
 
 @dataclass(frozen=True)
-class LoudnessProfile:
+class PerfilSonoridad:
     integrated_lufs: float
     true_peak_db: float
     gain_adjustment_db: float  # Ajuste hacia -14.0 LUFS (RF-060)
 
 
 @dataclass(frozen=True)
-class TransitionPoint:
+class PuntoTransicion:
     position_seconds: float
     bar_index: int
     confidence: float  # 0.0 a 1.0

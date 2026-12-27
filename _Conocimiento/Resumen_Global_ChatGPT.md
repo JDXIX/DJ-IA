@@ -1,10 +1,10 @@
 # DJ IA — Resumen Global (Espejo para Proyecto de ChatGPT)
 
 **Última actualización:** 2026-12-26  
-**Versión publicada en GitHub:** `v1.0` (commit `d2ab11f`, rama `main`)  
+**Versión publicada en GitHub:** `v1.1` (rama `main`, tag `b02-v1.1`)  
 **Repositorio:** `https://github.com/JDXIX/DJ-IA`  
-**Bloque recién cerrado:** `B01` — Base Funcional v1.0 (tag inmutable `b01-v1.0` en `main`)  
-**Siguiente bloque:** `B02` — Fluidez, Rendimiento y Código 100 % Español Latino
+**Bloque recién cerrado:** `B02` — Fluidez, Rendimiento y Código 100 % Español Latino (tag inmutable `b02-v1.1` en `main`)  
+**Siguiente bloque:** `B03` — Motor DJ Real: Mesa Colapsable, Pedalboard y Multi-Fuente
 
 ---
 
@@ -31,14 +31,15 @@
 ---
 
 ## 3. Estado actual real (Hechos confirmados vs. Pendientes)
-- **Implementado y verificado automáticamente (`B01`):**
+- **Implementado y verificado automáticamente (`B01` + `B02`):**
   - Backend DDD + Clean Architecture 4 capas en Python 3.11 + FastAPI + SQLite ACID + motor de audio doble deck (`sounddevice` + `FFmpeg 9.1` con `librubberband`) + analizador (`librosa`, `scipy`, `pyloudnorm` a `-14 LUFS`, Rueda de Camelot, secciones/drop).
+  - Mejoras de `B02`: `extractor_args` configurables (`['mweb', 'web_embedded']`) en `AdaptadorYouTube`, descarga/análisis inicial fuera del lock de sesión y `_lock_volumen` independiente (`DEC-017`), precalentamiento JIT de `librosa`/`numba` en hilo secundario, y refactor de los 14 módulos del backend y clases principales a español latino ASCII limpio (`DEC-016`).
   - Frontend React + TypeScript + Vite (`frontend/dist/`, 0 errores) con alertas de confirmación (`RN-05`), fases de reunión, favoritos (`RF-011`), historial (`RF-056`) y recuperación tras recarga (`RF-062`).
-  - Lanzadores portables ASCII (`instalar_dj_ia.ps1`, `iniciar_dj_ia.ps1`) y suite `pytest` (`7/7 PASSED`).
-  - Correcciones de rendimiento aplicadas tras la primera prueba real del usuario: filtro estricto `< 45 s / > 10 min` en recomendaciones automáticas, `_EchoBuffer` vectorizado, volumen inmediato y debounce de `80 ms`.
-- **Pendiente de validar en vivo por el usuario y mejorar en `B02`–`B04`:**
-  - Confirmar en parlantes reales que el delay de volumen y trabado desaparecieron tras el último build (`B02`).
-  - Elevar las transiciones a mezclas DJ creativas reales (fraseo exacto al downbeat, EQ/filtros resonantes, loops de buildup, cortes al coro/drop y stems vocal-sobre-beat, `B03`–`B04`).
+  - Lanzadores portables ASCII (`instalar_dj_ia.ps1`, `iniciar_dj_ia.ps1`) y suite `pytest` (`10/10 PASSED`, incluyendo aislamiento AST de `backend/domain/`).
+- **Pendiente de implementar (`B03`–`B07`) y validar en vivo (`B08`):**
+  - `B03`: `Spotify Pedalboard` (EQ 3 bandas, filtros resonantes, Echo-Out/Reverb al BPM), sincronización de fase al sample, mesa DJ colapsable con *seek* (`RF-063`) y resolución multi-fuente anti-DRM (`RF-019`).
+  - `B04`–`B07`: mezclas creativas (loops, sampler/pads, stems), inteligencia musical avanzada, UI Pro y planificador de eventos.
+  - `B08`: validación audible integral en parlantes reales (diferida a `B08` por decisión del usuario para probar el sistema completo).
 
 ---
 

@@ -1,16 +1,16 @@
 import type {
-  ChangePace,
-  MusicalContextDTO,
-  PartyPhase,
-  PresetDTO,
-  QueueItemOrigin,
-  SessionStateDTO,
-  SessionSummaryDTO,
-  SuggestionsDTO,
-  TrackDTO,
+  RitmoCambio,
+  ContextoMusicalDTO,
+  FaseFiesta,
+  PreajusteDTO,
+  OrigenElementoCola,
+  EstadoSesionDTO,
+  ResumenSesionDTO,
+  SugerenciasDTO,
+  PistaDTO,
 } from "./types";
 
-async function req<T>(url: string, options?: RequestInit): Promise<T> {
+async function solicitar<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { "Content-Type": "application/json" },
     ...options,
@@ -29,80 +29,80 @@ async function req<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getSuggestions: (eventType: string, mood: string, intensity: string) =>
-    req<SuggestionsDTO>(
+  obtenerSugerencias: (eventType: string, mood: string, intensity: string) =>
+    solicitar<SugerenciasDTO>(
       `/api/config/suggestions?event_type=${encodeURIComponent(eventType)}&mood=${encodeURIComponent(mood)}&intensity=${encodeURIComponent(intensity)}`
     ),
 
-  getCurrentSession: () =>
-    req<{ active: boolean; session: SessionStateDTO | null }>("/api/session/current"),
+  obtenerSesionActual: () =>
+    solicitar<{ active: boolean; session: EstadoSesionDTO | null }>("/api/session/current"),
 
-  startSession: (payload: {
-    context: MusicalContextDTO;
+  iniciarSesion: (payload: {
+    context: ContextoMusicalDTO;
     initial_track_id?: string | null;
     initial_track_confirmed?: boolean;
     surprise_me?: boolean;
   }) =>
-    req<SessionStateDTO>("/api/session/start", {
+    solicitar<EstadoSesionDTO>("/api/session/start", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
-  search: (query: string, source: "all" | "youtube" | "local" = "all") =>
-    req<{ results: TrackDTO[] }>(
+  buscar: (query: string, source: "all" | "youtube" | "local" = "all") =>
+    solicitar<{ results: PistaDTO[] }>(
       `/api/search?q=${encodeURIComponent(query)}&source=${source}`
     ),
 
-  addToQueue: (track_id: string, origin: QueueItemOrigin, confirmed_by_user: boolean) =>
-    req<SessionStateDTO>("/api/session/queue", {
+  agregarACola: (track_id: string, origin: OrigenElementoCola, confirmed_by_user: boolean) =>
+    solicitar<EstadoSesionDTO>("/api/session/queue", {
       method: "POST",
       body: JSON.stringify({ track_id, origin, confirmed_by_user }),
     }),
 
-  removeFromQueue: (itemId: string) =>
-    req<SessionStateDTO>(`/api/session/queue/${itemId}`, { method: "DELETE" }),
+  quitarDeCola: (itemId: string) =>
+    solicitar<EstadoSesionDTO>(`/api/session/queue/${itemId}`, { method: "DELETE" }),
 
-  reorderQueue: (ordered_item_ids: string[]) =>
-    req<SessionStateDTO>("/api/session/queue/reorder", {
+  reordenarCola: (ordered_item_ids: string[]) =>
+    solicitar<EstadoSesionDTO>("/api/session/queue/reorder", {
       method: "PUT",
       body: JSON.stringify({ ordered_item_ids }),
     }),
 
-  changeContext: (context: MusicalContextDTO, pace: ChangePace) =>
-    req<SessionStateDTO>("/api/session/context", {
+  cambiarContexto: (context: ContextoMusicalDTO, pace: RitmoCambio) =>
+    solicitar<EstadoSesionDTO>("/api/session/context", {
       method: "PATCH",
       body: JSON.stringify({ context, pace }),
     }),
 
-  setPartyPhase: (phase: PartyPhase | null, locked = true) =>
-    req<SessionStateDTO>("/api/session/phase", {
+  establecerFaseFiesta: (phase: FaseFiesta | null, locked = true) =>
+    solicitar<EstadoSesionDTO>("/api/session/phase", {
       method: "PATCH",
       body: JSON.stringify({ phase, locked }),
     }),
 
-  listPresets: () => req<{ presets: PresetDTO[] }>("/api/presets"),
-  savePreset: (name: string, context: MusicalContextDTO) =>
-    req<PresetDTO>("/api/presets", {
+  listarPreajustes: () => solicitar<{ presets: PreajusteDTO[] }>("/api/presets"),
+  guardarPreajuste: (name: string, context: ContextoMusicalDTO) =>
+    solicitar<PreajusteDTO>("/api/presets", {
       method: "POST",
       body: JSON.stringify({ name, context }),
     }),
-  deletePreset: (presetId: string) =>
-    req<{ deleted: boolean }>(`/api/presets/${presetId}`, { method: "DELETE" }),
+  eliminarPreajuste: (presetId: string) =>
+    solicitar<{ deleted: boolean }>(`/api/presets/${presetId}`, { method: "DELETE" }),
 
-  listHistory: () => req<{ history: SessionSummaryDTO[] }>("/api/history"),
+  listarHistorial: () => solicitar<{ history: ResumenSesionDTO[] }>("/api/history"),
 
-  skip: () => req<SessionStateDTO>("/api/player/skip", { method: "POST" }),
-  pause: () => req<SessionStateDTO>("/api/player/pause", { method: "POST" }),
-  resume: () => req<SessionStateDTO>("/api/player/resume", { method: "POST" }),
+  saltar: () => solicitar<EstadoSesionDTO>("/api/player/skip", { method: "POST" }),
+  pausar: () => solicitar<EstadoSesionDTO>("/api/player/pause", { method: "POST" }),
+  reanudar: () => solicitar<EstadoSesionDTO>("/api/player/resume", { method: "POST" }),
 
-  setVolume: (volume: number, muted?: boolean) =>
-    req<SessionStateDTO>("/api/player/volume", {
+  establecerVolumen: (volume: number, muted?: boolean) =>
+    solicitar<EstadoSesionDTO>("/api/player/volume", {
       method: "PATCH",
       body: JSON.stringify({ volume, muted }),
     }),
 
-  finalize: () =>
-    req<{ status: string; cache_files_removed?: number }>("/api/session/finalize", {
+  finalizar: () =>
+    solicitar<{ status: string; cache_files_removed?: number }>("/api/session/finalize", {
       method: "POST",
     }),
 };

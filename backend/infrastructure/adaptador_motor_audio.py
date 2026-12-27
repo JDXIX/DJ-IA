@@ -25,10 +25,10 @@ import scipy.signal as sig
 import sounddevice as sd
 import soundfile as sf
 
-from backend.application.ports import IAudioEnginePort
-from backend.domain.entities import TransitionPlan
-from backend.domain.value_objects import InternalJump, TransitionStrategy
-from .ffmpeg_locator import find_ffmpeg_binary
+from backend.application.puertos import IAudioEnginePort
+from backend.domain.entidades import PlanTransicion
+from backend.domain.objetos_valor import SaltoInterno, EstrategiaTransicion
+from .localizador_ffmpeg import find_ffmpeg_binary
 
 logger = logging.getLogger("dj_ia.audio_engine")
 
@@ -101,7 +101,7 @@ class _DeckBuffer:
     samples: np.ndarray  # shape (N, 2), float32
     position: int = 0
     gain_linear: float = 1.0
-    internal_jump: Optional[InternalJump] = None
+    internal_jump: Optional[SaltoInterno] = None
     jump_done: bool = False
     # Opcional: versión filtrada percusiva/vocal (HPSS) de los primeros 12 s para blend creativo
     percussive_intro: Optional[np.ndarray] = None
@@ -116,7 +116,7 @@ class _DeckBuffer:
         return self.position / float(SAMPLE_RATE)
 
 
-class AudioEngineAdapter(IAudioEnginePort):
+class AdaptadorMotorAudio(IAudioEnginePort):
     def __init__(self, headless: bool = False, ffmpeg_path: Optional[str] = None) -> None:
         self._headless = headless
         self._ffmpeg = ffmpeg_path
@@ -127,10 +127,11 @@ class AudioEngineAdapter(IAudioEnginePort):
                 self._ffmpeg = None
 
         self._lock = threading.RLock()
+        self._lock_volumen = threading.RLock()
         self._decks: dict[str, Optional[_DeckBuffer]] = {"A": None, "B": None}
         self._active_deck: str = "A"
         self._next_deck: Optional[str] = None
-        self._pending_plan: Optional[TransitionPlan] = None
+        self._pending_plan: Optional[PlanTransicion] = None
         self._echo = _EchoBuffer(delay_seconds=0.35, sr=SAMPLE_RATE)
 
         self._playing: bool = False
@@ -148,10 +149,10 @@ class AudioEngineAdapter(IAudioEnginePort):
         self._on_track_changed: Optional[Callable[[UUID, str], None]] = None
         self._stream: Optional[sd.OutputStream] = None
 
-    def set_on_track_changed(self, callback: Callable[[UUID, str], None]) -> None:
+    def establecer_al_cambiar_pista(self, callback: Callable[[UUID, str], None]) -> None:
         self._on_track_changed = callback
 
-    def start_track(
+    def iniciar_pista(
         self,
         deck: str,
         wav_path: str,
@@ -174,19 +175,19 @@ class AudioEngineAdapter(IAudioEnginePort):
             self._paused = False
         self._ensure_stream_started()
 
-    def preload_next(
+    def precargar_siguiente(
         self,
         deck: str,
         wav_path: str,
         track_id: UUID,
         gain_db: float,
-        plan: TransitionPlan,
+        plan: PlanTransicion,
     ) -> None:
         target_wav = wav_path
         temp_ts_file: Optional[str] = None
         try:
             if (
-                plan.strategy in (TransitionStrategy.BEATMATCH_EQ_SWAP, TransitionStrategy.VOCAL_BEAT_BLEND)
+                plan.strategy in (EstrategiaTransicion.BEATMATCH_EQ_SWAP, EstrategiaTransicion.VOCAL_BEAT_BLEND)
                 and abs(plan.tempo_adjust_ratio - 1.0) >= 0.005
                 and self._ffmpeg
             ):
@@ -210,14 +211,14 @@ class AudioEngineAdapter(IAudioEnginePort):
             self._next_deck = deck
             self._pending_plan = plan
 
-    def cancel_preload(self) -> None:
+    def cancelar_precarga(self) -> None:
         with self._lock:
             if not self._in_transition and self._next_deck:
                 self._decks[self._next_deck] = None
                 self._next_deck = None
                 self._pending_plan = None
 
-    def trigger_immediate_transition(self, duration_seconds: float = 3.5) -> bool:
+    def activar_transicion_inmediata(self, duration_seconds: float = 3.5) -> bool:
         with self._lock:
             if not self._playing or self._next_deck is None or self._decks[self._next_deck] is None:
                 return False
@@ -229,23 +230,23 @@ class AudioEngineAdapter(IAudioEnginePort):
             self._transition_elapsed_frames = 0
             return True
 
-    def pause(self) -> None:
+    def pausar(self) -> None:
         with self._lock:
             self._paused = True
 
-    def resume(self) -> None:
+    def reanudar(self) -> None:
         with self._lock:
             self._paused = False
             if self._decks[self._active_deck] is not None:
                 self._playing = True
         self._ensure_stream_started()
 
-    def set_volume(self, volume: float, muted: bool) -> None:
-        with self._lock:
+    def establecer_volumen(self, volume: float, muted: bool) -> None:
+        with self._lock_volumen:
             self._master_volume = max(0.0, min(1.0, float(volume)))
             self._muted = bool(muted)
 
-    def fade_out_and_stop(self, duration_seconds: float = 1.5) -> None:
+    def desvanecer_y_detener(self, duration_seconds: float = 1.5) -> None:
         with self._lock:
             if not self._playing or self._headless:
                 self._stop_immediately_locked()
@@ -257,7 +258,7 @@ class AudioEngineAdapter(IAudioEnginePort):
         with self._lock:
             self._stop_immediately_locked()
 
-    def get_playback_state(self) -> dict[str, object]:
+    def obtener_estado_reproduccion(self) -> dict[str, object]:
         with self._lock:
             active = self._decks[self._active_deck]
             return {
@@ -272,7 +273,7 @@ class AudioEngineAdapter(IAudioEnginePort):
                 "next_preloaded": self._next_deck is not None and self._decks[self._next_deck] is not None,
             }
 
-    def render_block(self, frames: int) -> np.ndarray:
+    def renderizar_bloque(self, frames: int) -> np.ndarray:
         """Mezcla DSP sample-accurate: EQ 3 bandas Bass-Swap, HPF sweep, Echo-out, Vocal Blend, Internal Jump."""
         out = np.zeros((frames, CHANNELS), dtype=np.float32)
         completed_change: Optional[tuple[UUID, str]] = None
@@ -403,7 +404,10 @@ class AudioEngineAdapter(IAudioEnginePort):
                 if self._fadeout_elapsed_frames >= self._fadeout_total_frames:
                     self._playing = False
 
-            vol = 0.0 if self._muted else self._master_volume
+            with self._lock_volumen:
+                muted = self._muted
+                master_volume = self._master_volume
+            vol = 0.0 if muted else master_volume
             out = np.tanh(mixed * vol).astype(np.float32)
 
         if completed_change is not None and self._on_track_changed is not None:
@@ -476,7 +480,7 @@ class AudioEngineAdapter(IAudioEnginePort):
                 logger.error("No se pudo iniciar la salida de audio sounddevice: %s", exc)
 
     def _sd_callback(self, outdata: np.ndarray, frames: int, time_info: object, status: object) -> None:
-        outdata[:] = self.render_block(frames)
+        outdata[:] = self.renderizar_bloque(frames)
 
     def _stop_immediately_locked(self) -> None:
         self._playing = False

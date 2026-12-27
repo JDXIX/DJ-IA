@@ -9,15 +9,15 @@ from uuid import uuid4
 
 import yt_dlp
 
-from backend.application.ports import IMediaSourcePort
-from backend.domain.entities import Track
-from backend.domain.value_objects import AvailabilityStatus, TrackSourceType
-from .ffmpeg_locator import find_ffmpeg_binary
+from backend.application.puertos import IMediaSourcePort
+from backend.domain.entidades import Pista
+from backend.domain.objetos_valor import EstadoDisponibilidad, TipoFuentePista
+from .localizador_ffmpeg import find_ffmpeg_binary
 
 CLIENTES_EXTRACCION_YOUTUBE_DEFECTO: tuple[str, ...] = ("mweb", "web_embedded")
 
 
-class YouTubeAdapter(IMediaSourcePort):
+class AdaptadorYouTube(IMediaSourcePort):
     def __init__(
         self,
         ffmpeg_path: str | None = None,
@@ -61,7 +61,7 @@ class YouTubeAdapter(IMediaSourcePort):
             dl_opts["extractor_args"] = {"youtube": {"player_client": clientes}}
         return dl_opts
 
-    def search(self, query: str, max_results: int = 8) -> list[Track]:
+    def search(self, query: str, max_results: int = 8) -> list[Pista]:
         opts = {
             "quiet": True,
             "no_warnings": True,
@@ -72,7 +72,7 @@ class YouTubeAdapter(IMediaSourcePort):
             info = ydl.extract_info(f"ytsearch{max_results}:{query}", download=False)
             entries = info.get("entries", []) if info else []
 
-        tracks: list[Track] = []
+        tracks: list[Pista] = []
         for entry in entries:
             if not entry:
                 continue
@@ -89,16 +89,16 @@ class YouTubeAdapter(IMediaSourcePort):
                 thumb = str(entry["thumbnail"])
 
             if not vid:
-                availability = AvailabilityStatus.UNAVAILABLE
+                availability = EstadoDisponibilidad.UNAVAILABLE
             elif is_live:
-                availability = AvailabilityStatus.PLAYABLE_ONLY
+                availability = EstadoDisponibilidad.PLAYABLE_ONLY
             else:
-                availability = AvailabilityStatus.MIXABLE
+                availability = EstadoDisponibilidad.MIXABLE
 
             tracks.append(
-                Track(
+                Pista(
                     track_id=uuid4(),
-                    source_type=TrackSourceType.YOUTUBE,
+                    source_type=TipoFuentePista.YOUTUBE,
                     external_id=str(vid),
                     title=title,
                     artist=artist,
@@ -109,7 +109,7 @@ class YouTubeAdapter(IMediaSourcePort):
             )
         return tracks
 
-    def fetch_audio_file(self, track: Track, target_dir: str) -> str:
+    def obtener_archivo_audio(self, track: Pista, target_dir: str) -> str:
         os.makedirs(target_dir, exist_ok=True)
         url = f"https://www.youtube.com/watch?v={track.external_id}"
         raw_base = os.path.join(target_dir, f"yt_{track.external_id}_raw")

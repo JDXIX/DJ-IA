@@ -48,8 +48,8 @@ DJ IA sigue un enfoque de **Monolito Modular Local** con **DDD + Clean Architect
 DJ-IA/
 ├── backend/
 │   ├── domain/            # Núcleo puro (CERO imports externos: entities, value_objects, services)
-│   ├── application/       # Puertos ABC (IInputPort / IOutputPort) y casos de uso (use_cases.py)
-│   ├── interfaces/        # FastAPI REST (rest_controller.py), WebSocket (ws_controller.py) y DTOs Pydantic
+│   ├── application/       # Puertos ABC (IInputPort / IOutputPort) y casos de uso (casos_uso.py)
+│   ├── interfaces/        # FastAPI REST (controlador_rest.py), WebSocket (controlador_ws.py) y DTOs Pydantic
 │   ├── infrastructure/    # SQLite, YouTube (yt-dlp), Local, Analyzer, Motor DSP Doble Deck, Caché LRU
 │   └── main.py            # Composition Root (sirve API, WebSocket y frontend/dist en 127.0.0.1:8000)
 ├── frontend/              # Interfaz web responsiva (React + TypeScript + Vite)

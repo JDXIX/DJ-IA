@@ -1,7 +1,7 @@
 # DJ IA — Registro Global de Decisiones Técnicas (`DEC-NNN`)
 
 > Numeración única y correlativa para todo el proyecto (nunca se reinicia). Permite rastrear desde cualquier bloque futuro por qué se tomó una decisión en bloques anteriores.
-> **Próximo consecutivo:** `DEC-017`
+> **Próximo consecutivo:** `DEC-018`
 
 ---
 
@@ -100,3 +100,9 @@
 - **Contexto:** El usuario requiere que todo el proyecto —incluido código y comentarios— esté en español latino.
 - **Decisión:** Traducir UI, comentarios, docstrings e identificadores internos (módulos, clases, funciones y variables en español latino ASCII limpio) durante `B02`, preservando `B01` como línea base en el tag `b01-v1.0`.
 - **Justificación:** Mantiene coherencia idiomática total sin alterar la foto histórica de `B01`.
+
+### [DEC-017] Separar Locks de UI/Audio y Precalentar el Análisis Acústico
+- **Bloque:** `B02` | **Fecha:** 2026-12-26 | **Estado:** Aprobada
+- **Contexto:** La primera reproducción podía esperar la compilación JIT de `librosa`/`numba`, y controles rápidos como volumen podían quedar detrás de locks usados por descarga, preparación o render DSP.
+- **Decisión:** Ejecutar el calentamiento acústico JIT en un hilo secundario al crear la aplicación y separar el estado de volumen de los locks principales del motor y del orquestador. Mantener descarga/análisis inicial fuera del lock de sesión.
+- **Justificación:** Preserva CPU única y continuidad de audio, reduce el delay percibido en volumen/UI y evita que operaciones de red o análisis congelen controles rápidos sin introducir servicios ni dependencias externas.

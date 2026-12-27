@@ -3,15 +3,16 @@ Verifica cumplimiento estricto de requisitos.md v1.2 y diseno.md:
 - Pureza inviolable de backend/domain/ (cero imports de frameworks ni infraestructura).
 - Reglas RN-01..RN-16 (sets de mismo artista permitidos, filtros <45s/>10min solo en auto, confirmación manual).
 - Rueda de Camelot (RF-027), fases de la fiesta (WARMUP -> BUILDUP -> PEAK -> COOLDOWN) y escalado de BPM.
-- TransitionPlannerService (VOCAL_BEAT_BLEND, BEATMATCH_EQ_SWAP, FILTER_ECHO_DROP, SAFE_FALLBACK, intro->coro RF-041).
+- ServicioPlanificadorTransiciones (VOCAL_BEAT_BLEND, BEATMATCH_EQ_SWAP, FILTER_ECHO_DROP, SAFE_FALLBACK, intro->coro RF-041).
 - Motor DSP real (EQ 3 bandas Bass-Swap, HPF sweep, Echo-Out, Vocal Blend, internal jump) sin NaN/clipping/silencios.
-- SQLiteRepository ACID, migraciones seguras, favoritos (RF-011), historial (RF-056) y caché LRU (RF-058).
+- RepositorioSQLite ACID, migraciones seguras, favoritos (RF-011), historial (RF-056) y caché LRU (RF-058).
 - API REST + WebSocket end-to-end.
 """
 from __future__ import annotations
 
 import ast
 import pathlib
+import threading
 from uuid import uuid4
 
 import numpy as np
@@ -19,30 +20,30 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from backend.domain.entities import Session, SessionEvent, Track
-from backend.domain.services import (
-    TrackScoringService,
-    TransitionPlannerService,
-    camelot_compatibility,
+from backend.domain.entidades import Sesion, EventoSesion, Pista
+from backend.domain.servicios import (
+    ServicioPuntuacionPistas,
+    ServicioPlanificadorTransiciones,
+    compatibilidad_camelot,
 )
-from backend.domain.value_objects import (
-    AcousticProfile,
-    AvailabilityStatus,
-    ChangePace,
-    IntensityLevel,
-    MusicalContext,
-    PartyPhase,
-    QueueItemOrigin,
-    SemanticProfile,
-    SessionStatus,
-    TrackSection,
-    TrackSourceType,
-    TransitionStrategy,
+from backend.domain.objetos_valor import (
+    PerfilAcustico,
+    EstadoDisponibilidad,
+    RitmoCambio,
+    NivelIntensidad,
+    ContextoMusical,
+    FaseFiesta,
+    OrigenElementoCola,
+    PerfilSemantico,
+    EstadoSesion,
+    SeccionPista,
+    TipoFuentePista,
+    EstrategiaTransicion,
 )
-from backend.infrastructure.audio_analyzer_adapter import AudioAnalyzerAdapter
-from backend.infrastructure.audio_engine_adapter import AudioEngineAdapter, SAMPLE_RATE
-from backend.infrastructure.cache_manager_adapter import CacheManagerAdapter
-from backend.infrastructure.sqlite_repository import SQLiteRepository
+from backend.infrastructure.adaptador_analizador_audio import AdaptadorAnalizadorAudio
+from backend.infrastructure.adaptador_motor_audio import AdaptadorMotorAudio, SAMPLE_RATE
+from backend.infrastructure.adaptador_gestor_cache import AdaptadorGestorCache
+from backend.infrastructure.repositorio_sqlite import RepositorioSQLite
 from backend.main import create_app
 
 
@@ -73,178 +74,178 @@ def test_domain_layer_has_zero_external_imports():
 
 
 def test_camelot_and_party_phase_progression():
-    assert camelot_compatibility("8A", "8A") == 1.0
-    assert camelot_compatibility("8A", "9A") == 0.92
-    assert camelot_compatibility("8A", "8B") == 0.92
-    assert camelot_compatibility("8A", "2A") == 0.40
+    assert compatibilidad_camelot("8A", "8A") == 1.0
+    assert compatibilidad_camelot("8A", "9A") == 0.92
+    assert compatibilidad_camelot("8A", "8B") == 0.92
+    assert compatibilidad_camelot("8A", "2A") == 0.40
 
-    ctx = MusicalContext("Fiesta", "Energético", IntensityLevel.AUTOMATIC, ("Dancehall",), ("Jombriel",))
-    session = Session(uuid4(), SessionStatus.ACTIVE, ctx)
-    assert session.party_phase == PartyPhase.WARMUP
-
-    for _ in range(4):
-        session.record_event(SessionEvent(uuid4(), "PLAYED", uuid4()))
-    session.advance_phase_if_auto()
-    assert session.party_phase == PartyPhase.BUILDUP
+    ctx = ContextoMusical("Fiesta", "Energético", NivelIntensidad.AUTOMATIC, ("Dancehall",), ("Jombriel",))
+    session = Sesion(uuid4(), EstadoSesion.ACTIVE, ctx)
+    assert session.party_phase == FaseFiesta.WARMUP
 
     for _ in range(4):
-        session.record_event(SessionEvent(uuid4(), "PLAYED", uuid4()))
+        session.record_event(EventoSesion(uuid4(), "PLAYED", uuid4()))
     session.advance_phase_if_auto()
-    assert session.party_phase == PartyPhase.PEAK
+    assert session.party_phase == FaseFiesta.BUILDUP
 
-    session.set_party_phase(PartyPhase.COOLDOWN, locked=True)
+    for _ in range(4):
+        session.record_event(EventoSesion(uuid4(), "PLAYED", uuid4()))
     session.advance_phase_if_auto()
-    assert session.party_phase == PartyPhase.COOLDOWN  # Bloqueada por usuario
+    assert session.party_phase == FaseFiesta.PEAK
+
+    session.establecer_fase_fiesta(FaseFiesta.COOLDOWN, locked=True)
+    session.advance_phase_if_auto()
+    assert session.party_phase == FaseFiesta.COOLDOWN  # Bloqueada por usuario
 
 
 def test_rules_multidimensional_context_artist_sets_and_duration_filter():
-    ctx = MusicalContext("Fiesta", "Despecho", IntensityLevel.HIGH, ("Vallenato Romántico",), ("Marqués",), True)
-    session = Session(uuid4(), SessionStatus.ACTIVE, ctx)
+    ctx = ContextoMusical("Fiesta", "Despecho", NivelIntensidad.HIGH, ("Vallenato Romántico",), ("Marqués",), True)
+    session = Sesion(uuid4(), EstadoSesion.ACTIVE, ctx)
 
-    t_current = Track(
-        uuid4(), TrackSourceType.YOUTUBE, "m1", "Marqués - Tema 1", "Marqués", 210,
-        AvailabilityStatus.MIXABLE,
-        acoustic_profile=AcousticProfile(bpm=102.0, rhythm_stability=0.9, energy_score=0.7, camelot_key="8A"),
-        semantic_profile=SemanticProfile(("Vallenato Romántico",), ("despecho",)),
+    t_current = Pista(
+        uuid4(), TipoFuentePista.YOUTUBE, "m1", "Marqués - Tema 1", "Marqués", 210,
+        EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(bpm=102.0, rhythm_stability=0.9, energy_score=0.7, camelot_key="8A"),
+        semantic_profile=PerfilSemantico(("Vallenato Romántico",), ("despecho",)),
     )
-    t_same_artist = Track(
-        uuid4(), TrackSourceType.YOUTUBE, "m2", "Marqués - Tema 2", "Marqués", 225,
-        AvailabilityStatus.MIXABLE,
-        acoustic_profile=AcousticProfile(bpm=104.0, rhythm_stability=0.91, energy_score=0.75, camelot_key="9A"),
-        semantic_profile=SemanticProfile(("Vallenato Romántico",), ("despecho",)),
+    t_same_artist = Pista(
+        uuid4(), TipoFuentePista.YOUTUBE, "m2", "Marqués - Tema 2", "Marqués", 225,
+        EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(bpm=104.0, rhythm_stability=0.91, energy_score=0.75, camelot_key="9A"),
+        semantic_profile=PerfilSemantico(("Vallenato Romántico",), ("despecho",)),
     )
-    t_short = Track(uuid4(), TrackSourceType.YOUTUBE, "s1", "Short", "Marqués", 20, AvailabilityStatus.MIXABLE)
-    t_mix = Track(uuid4(), TrackSourceType.YOUTUBE, "x1", "Mix 1h", "Marqués", 3600, AvailabilityStatus.MIXABLE)
+    t_short = Pista(uuid4(), TipoFuentePista.YOUTUBE, "s1", "Short", "Marqués", 20, EstadoDisponibilidad.MIXABLE)
+    t_mix = Pista(uuid4(), TipoFuentePista.YOUTUBE, "x1", "Mix 1h", "Marqués", 3600, EstadoDisponibilidad.MIXABLE)
 
-    ranked = TrackScoringService().score_candidates(session, t_current, [t_current, t_same_artist, t_short, t_mix], True)
+    ranked = ServicioPuntuacionPistas().score_candidates(session, t_current, [t_current, t_same_artist, t_short, t_mix], True)
     assert len(ranked) == 1
     assert ranked[0].track.track_id == t_same_artist.track_id
 
 
 def test_transition_planner_all_dj_strategies():
-    planner = TransitionPlannerService()
+    planner = ServicioPlanificadorTransiciones()
     sections_b = (
-        TrackSection("intro", 0.0, 20.0, 0.3),
-        TrackSection("verse", 20.0, 48.0, 0.55),
-        TrackSection("chorus_drop", 48.0, 80.0, 0.95),
+        SeccionPista("intro", 0.0, 20.0, 0.3),
+        SeccionPista("verse", 20.0, 48.0, 0.55),
+        SeccionPista("chorus_drop", 48.0, 80.0, 0.95),
     )
 
-    t_a = Track(
-        uuid4(), TrackSourceType.YOUTUBE, "a", "Jombriel A", "Jombriel", 200, AvailabilityStatus.MIXABLE,
-        acoustic_profile=AcousticProfile(bpm=95.0, rhythm_stability=0.95, energy_score=0.82, camelot_key="8A"),
+    t_a = Pista(
+        uuid4(), TipoFuentePista.YOUTUBE, "a", "Jombriel A", "Jombriel", 200, EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(bpm=95.0, rhythm_stability=0.95, energy_score=0.82, camelot_key="8A"),
     )
     # 1. VOCAL_BEAT_BLEND (BPM cercano + Camelot adyacente en PEAK)
-    t_blend = Track(
-        uuid4(), TrackSourceType.YOUTUBE, "b", "Lalocura B", "Lalocura", 195, AvailabilityStatus.MIXABLE,
-        acoustic_profile=AcousticProfile(
+    t_blend = Pista(
+        uuid4(), TipoFuentePista.YOUTUBE, "b", "Lalocura B", "Lalocura", 195, EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(
             bpm=97.0, rhythm_stability=0.93, energy_score=0.88, camelot_key="9A",
             sections=sections_b, drop_seconds=48.0,
         ),
     )
-    p_blend = planner.plan_transition(t_a, t_blend, IntensityLevel.HIGH, party_phase=PartyPhase.PEAK)
-    assert p_blend.strategy == TransitionStrategy.VOCAL_BEAT_BLEND
+    p_blend = planner.plan_transition(t_a, t_blend, NivelIntensidad.HIGH, party_phase=FaseFiesta.PEAK)
+    assert p_blend.strategy == EstrategiaTransicion.VOCAL_BEAT_BLEND
     assert p_blend.use_bass_swap is True and p_blend.use_vocal_blend is True
     assert p_blend.in_point.position_seconds >= 40.0  # Entra cerca del drop/coro en PEAK
 
     # 2. BEATMATCH_EQ_SWAP (BPM cercano + Camelot no adyacente)
-    t_eq = Track(
-        uuid4(), TrackSourceType.YOUTUBE, "e", "Tema EQ", "Artista", 195, AvailabilityStatus.MIXABLE,
-        acoustic_profile=AcousticProfile(bpm=98.0, rhythm_stability=0.92, energy_score=0.80, camelot_key="2A"),
+    t_eq = Pista(
+        uuid4(), TipoFuentePista.YOUTUBE, "e", "Tema EQ", "Artista", 195, EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(bpm=98.0, rhythm_stability=0.92, energy_score=0.80, camelot_key="2A"),
     )
-    p_eq = planner.plan_transition(t_a, t_eq, IntensityLevel.MODERATE, party_phase=PartyPhase.WARMUP)
-    assert p_eq.strategy == TransitionStrategy.BEATMATCH_EQ_SWAP
+    p_eq = planner.plan_transition(t_a, t_eq, NivelIntensidad.MODERATE, party_phase=FaseFiesta.WARMUP)
+    assert p_eq.strategy == EstrategiaTransicion.BEATMATCH_EQ_SWAP
     assert p_eq.use_bass_swap is True
 
     # 3. FILTER_ECHO_DROP (salto moderado de BPM / cambio de género)
-    t_jump = Track(
-        uuid4(), TrackSourceType.YOUTUBE, "j", "Salsa", "Niche", 210, AvailabilityStatus.MIXABLE,
-        acoustic_profile=AcousticProfile(bpm=112.0, rhythm_stability=0.90, energy_score=0.85, camelot_key="4B"),
+    t_jump = Pista(
+        uuid4(), TipoFuentePista.YOUTUBE, "j", "Salsa", "Niche", 210, EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(bpm=112.0, rhythm_stability=0.90, energy_score=0.85, camelot_key="4B"),
     )
-    p_hpf = planner.plan_transition(t_a, t_jump, IntensityLevel.HIGH, party_phase=PartyPhase.PEAK)
-    assert p_hpf.strategy == TransitionStrategy.FILTER_ECHO_DROP
+    p_hpf = planner.plan_transition(t_a, t_jump, NivelIntensidad.HIGH, party_phase=FaseFiesta.PEAK)
+    assert p_hpf.strategy == EstrategiaTransicion.FILTER_ECHO_DROP
     assert p_hpf.use_hpf_sweep is True and p_hpf.use_echo_out is True
 
     # 4. SAFE_FALLBACK (cántico irregular)
-    t_chant = Track(
-        uuid4(), TrackSourceType.YOUTUBE, "c", "Muerte Blanca LDU", "LDU", 90, AvailabilityStatus.MIXABLE,
-        acoustic_profile=AcousticProfile(bpm=134.0, rhythm_stability=0.30, energy_score=0.92),
+    t_chant = Pista(
+        uuid4(), TipoFuentePista.YOUTUBE, "c", "Muerte Blanca LDU", "LDU", 90, EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(bpm=134.0, rhythm_stability=0.30, energy_score=0.92),
     )
-    p_safe = planner.plan_transition(t_a, t_chant, IntensityLevel.HIGH, party_phase=PartyPhase.PEAK)
-    assert p_safe.strategy == TransitionStrategy.SAFE_FALLBACK
+    p_safe = planner.plan_transition(t_a, t_chant, NivelIntensidad.HIGH, party_phase=FaseFiesta.PEAK)
+    assert p_safe.strategy == EstrategiaTransicion.SAFE_FALLBACK
 
 
 def test_dsp_engine_bass_swap_hpf_echo_and_vocal_blend(tmp_path: pathlib.Path):
     wav_a = _make_club_wav(tmp_path / "a.wav", freq=220.0, duration_s=10.0, amp=0.18)
     wav_b = _make_club_wav(tmp_path / "b.wav", freq=330.0, duration_s=10.0, amp=0.30)
 
-    analyzer = AudioAnalyzerAdapter()
+    analyzer = AdaptadorAnalizadorAudio()
     ac_a, loud_a = analyzer.analyze_audio(wav_a)
     ac_b, loud_b = analyzer.analyze_audio(wav_b)
     assert ac_a.camelot_key != ""
     assert len(ac_a.sections) >= 1
 
-    engine = AudioEngineAdapter(headless=True)
+    engine = AdaptadorMotorAudio(headless=True)
     id_a, id_b = uuid4(), uuid4()
-    engine.start_track("A", wav_a, id_a, gain_db=loud_a.gain_adjustment_db)
+    engine.iniciar_pista("A", wav_a, id_a, gain_db=loud_a.gain_adjustment_db)
 
-    planner = TransitionPlannerService()
-    t_a = Track(id_a, TrackSourceType.LOCAL_FILE, wav_a, "A", "Art", 10, AvailabilityStatus.MIXABLE, acoustic_profile=ac_a)
-    t_b = Track(id_b, TrackSourceType.LOCAL_FILE, wav_b, "B", "Art", 10, AvailabilityStatus.MIXABLE, acoustic_profile=ac_b)
-    plan = planner.plan_transition(t_a, t_b, IntensityLevel.HIGH, party_phase=PartyPhase.PEAK, urgent=False)
-    # Forzar flags DSP completos para cubrir EQ Bass-Swap + HPF + Echo-out + Vocal Blend en render_block
+    planner = ServicioPlanificadorTransiciones()
+    t_a = Pista(id_a, TipoFuentePista.LOCAL_FILE, wav_a, "A", "Art", 10, EstadoDisponibilidad.MIXABLE, acoustic_profile=ac_a)
+    t_b = Pista(id_b, TipoFuentePista.LOCAL_FILE, wav_b, "B", "Art", 10, EstadoDisponibilidad.MIXABLE, acoustic_profile=ac_b)
+    plan = planner.plan_transition(t_a, t_b, NivelIntensidad.HIGH, party_phase=FaseFiesta.PEAK, urgent=False)
+    # Forzar flags DSP completos para cubrir EQ Bass-Swap + HPF + Echo-out + Vocal Blend en renderizar_bloque
     plan.use_bass_swap = True
     plan.use_hpf_sweep = True
     plan.use_echo_out = True
     plan.use_vocal_blend = True
 
-    engine.preload_next("B", wav_b, id_b, gain_db=loud_b.gain_adjustment_db, plan=plan)
-    assert engine.trigger_immediate_transition(duration_seconds=1.2) is True
+    engine.precargar_siguiente("B", wav_b, id_b, gain_db=loud_b.gain_adjustment_db, plan=plan)
+    assert engine.activar_transicion_inmediata(duration_seconds=1.2) is True
 
-    blocks = [engine.render_block(2048) for _ in range(32)]
+    blocks = [engine.renderizar_bloque(2048) for _ in range(32)]
     full = np.vstack(blocks)
     assert np.all(np.isfinite(full))
     assert float(np.max(np.abs(full))) <= 1.0
     assert float(np.sqrt(np.mean(full**2))) > 0.05
-    assert engine.get_playback_state()["active_deck"] == "B"
+    assert engine.obtener_estado_reproduccion()["active_deck"] == "B"
 
 
 def test_sqlite_presets_history_and_cache_lru(tmp_path: pathlib.Path):
     db_path = str(tmp_path / "dj_ia.db")
     cache_dir = str(tmp_path / "cache")
-    repo = SQLiteRepository(db_path)
+    repo = RepositorioSQLite(db_path)
 
-    ctx = MusicalContext("Fiesta", "Despecho", IntensityLevel.MODERATE, ("Vallenato",), ("Marqués",))
-    saved = repo.save_preset("Noche de Despecho", ctx)
-    assert len(repo.list_presets()) == 1
-    assert repo.delete_preset(saved["preset_id"]) is True
-    assert len(repo.list_presets()) == 0
+    ctx = ContextoMusical("Fiesta", "Despecho", NivelIntensidad.MODERATE, ("Vallenato",), ("Marqués",))
+    saved = repo.guardar_preajuste("Noche de Despecho", ctx)
+    assert len(repo.listar_preajustes()) == 1
+    assert repo.eliminar_preajuste(saved["preset_id"]) is True
+    assert len(repo.listar_preajustes()) == 0
 
-    session = Session(uuid4(), SessionStatus.ACTIVE, ctx, party_phase=PartyPhase.PEAK, phase_locked=True)
-    session.record_event(SessionEvent(uuid4(), "PLAYED", uuid4()))
+    session = Sesion(uuid4(), EstadoSesion.ACTIVE, ctx, party_phase=FaseFiesta.PEAK, phase_locked=True)
+    session.record_event(EventoSesion(uuid4(), "PLAYED", uuid4()))
     repo.save(session)
 
     recovered = repo.get_active()
     assert recovered is not None
-    assert recovered.party_phase == PartyPhase.PEAK
+    assert recovered.party_phase == FaseFiesta.PEAK
     assert recovered.phase_locked is True
 
     repo.save_session_summary(session, ["Marqués"])
     hist = repo.list_session_summaries()
     assert len(hist) == 1 and hist[0]["top_artists"] == ["Marqués"]
 
-    cache_mgr = CacheManagerAdapter(db_path=db_path, cache_dir=cache_dir, max_bytes=5000)
-    t1 = Track(uuid4(), TrackSourceType.YOUTUBE, "x1", "T1", "A", 180, AvailabilityStatus.MIXABLE)
-    t2 = Track(uuid4(), TrackSourceType.YOUTUBE, "x2", "T2", "A", 180, AvailabilityStatus.MIXABLE)
+    cache_mgr = AdaptadorGestorCache(db_path=db_path, cache_dir=cache_dir, max_bytes=5000)
+    t1 = Pista(uuid4(), TipoFuentePista.YOUTUBE, "x1", "T1", "A", 180, EstadoDisponibilidad.MIXABLE)
+    t2 = Pista(uuid4(), TipoFuentePista.YOUTUBE, "x2", "T2", "A", 180, EstadoDisponibilidad.MIXABLE)
     repo.save(t1)
     repo.save(t2)
     f1 = tmp_path / "cache" / "f1.wav"
     f2 = tmp_path / "cache" / "f2.wav"
     f1.write_bytes(b"0" * 4000)
     f2.write_bytes(b"1" * 4000)
-    cache_mgr.register_file(t1.track_id, str(f1), pinned=False)
-    cache_mgr.register_file(t2.track_id, str(f2), pinned=True)
+    cache_mgr.registrar_archivo(t1.track_id, str(f1), pinned=False)
+    cache_mgr.registrar_archivo(t2.track_id, str(f2), pinned=True)
     assert not f1.exists() and f2.exists()
-    assert cache_mgr.clear_session_cache() >= 1
+    assert cache_mgr.limpiar_cache_sesion() >= 1
 
 
 def test_rest_presets_history_and_websocket(tmp_path: pathlib.Path):
@@ -279,16 +280,16 @@ def test_rest_presets_history_and_websocket(tmp_path: pathlib.Path):
 
 
 def test_youtube_adapter_extractor_args_y_manejo_errores(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path):
-    from backend.infrastructure.youtube_adapter import YouTubeAdapter
+    from backend.infrastructure.adaptador_youtube import AdaptadorYouTube
 
-    adapter = YouTubeAdapter(ffmpeg_path="ffmpeg")
+    adapter = AdaptadorYouTube(ffmpeg_path="ffmpeg")
     opts_default = adapter.construir_opciones_descarga(str(tmp_path / "base"))
     assert opts_default["extractor_args"] == {"youtube": {"player_client": ["mweb", "web_embedded"]}}
 
     opts_custom = adapter.construir_opciones_descarga(str(tmp_path / "base"), ["android"])
     assert opts_custom["extractor_args"] == {"youtube": {"player_client": ["android"]}}
 
-    adapter_custom = YouTubeAdapter(ffmpeg_path="ffmpeg", clientes_extraccion=["tv", "mweb"])
+    adapter_custom = AdaptadorYouTube(ffmpeg_path="ffmpeg", clientes_extraccion=["tv", "mweb"])
     assert adapter_custom.construir_opciones_descarga(str(tmp_path / "base"))["extractor_args"] == {
         "youtube": {"player_client": ["tv", "mweb"]}
     }
@@ -309,9 +310,50 @@ def test_youtube_adapter_extractor_args_y_manejo_errores(monkeypatch: pytest.Mon
         def download(self, urls: list[str]) -> None:
             raise Exception("HTTP Error 403: Forbidden")
 
-    monkeypatch.setattr("backend.infrastructure.youtube_adapter.yt_dlp.YoutubeDL", _FakeYoutubeDL)
-    pista = Track(uuid4(), TrackSourceType.YOUTUBE, "abc123", "Tema Prueba", "Artista", 180, AvailabilityStatus.MIXABLE)
+    monkeypatch.setattr("backend.infrastructure.adaptador_youtube.yt_dlp.YoutubeDL", _FakeYoutubeDL)
+    pista = Pista(uuid4(), TipoFuentePista.YOUTUBE, "abc123", "Tema Prueba", "Artista", 180, EstadoDisponibilidad.MIXABLE)
     with pytest.raises(RuntimeError, match="YouTube no permitió obtener el audio"):
-        adapter.fetch_audio_file(pista, str(tmp_path))
+        adapter.obtener_archivo_audio(pista, str(tmp_path))
 
     assert intentos[0] == {"youtube": {"player_client": ["mweb", "web_embedded"]}}
+
+
+def test_volumen_no_bloqueado_por_lock_principal_del_motor():
+    engine = AdaptadorMotorAudio(headless=True)
+    lock_adquirido = threading.Event()
+    lock_liberado = threading.Event()
+
+    def sostener_lock_principal() -> None:
+        with engine._lock:
+            lock_adquirido.set()
+            lock_liberado.wait(timeout=1.0)
+
+    hilo = threading.Thread(target=sostener_lock_principal)
+    hilo.start()
+    assert lock_adquirido.wait(timeout=1.0)
+
+    engine.establecer_volumen(0.25, False)
+    assert engine._master_volume == 0.25
+    lock_liberado.set()
+    hilo.join(timeout=1.0)
+
+
+def test_precalentamiento_acustico_usa_librosa_sin_romper_arranque(monkeypatch: pytest.MonkeyPatch):
+    import backend.infrastructure.adaptador_analizador_audio as modulo_analizador
+
+    llamadas: list[str] = []
+
+    def beat_track_fake(**_kwargs: object) -> tuple[np.ndarray, np.ndarray]:
+        llamadas.append("beats")
+        return np.zeros(1), np.zeros(1)
+
+    def chroma_fake(**_kwargs: object) -> np.ndarray:
+        llamadas.append("chroma")
+        return np.zeros((12, 1))
+
+    monkeypatch.setattr(modulo_analizador.librosa.beat, "beat_track", beat_track_fake)
+    monkeypatch.setattr(modulo_analizador.librosa.feature, "chroma_stft", chroma_fake)
+
+    modulo_analizador.AdaptadorAnalizadorAudio._precalentar_motor_acustico()
+
+    assert llamadas == ["beats", "chroma"]

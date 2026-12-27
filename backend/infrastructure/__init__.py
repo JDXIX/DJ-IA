@@ -1,17 +1,17 @@
-from .audio_analyzer_adapter import AudioAnalyzerAdapter
-from .audio_engine_adapter import AudioEngineAdapter
-from .cache_manager_adapter import CacheManagerAdapter
-from .connectivity_adapter import ConnectivityAdapter
-from .local_library_adapter import LocalLibraryAdapter
-from .sqlite_repository import SQLiteRepository
-from .youtube_adapter import YouTubeAdapter
+from .adaptador_analizador_audio import AdaptadorAnalizadorAudio
+from .adaptador_motor_audio import AdaptadorMotorAudio
+from .adaptador_gestor_cache import AdaptadorGestorCache
+from .adaptador_conectividad import AdaptadorConectividad
+from .adaptador_biblioteca_local import AdaptadorBibliotecaLocal
+from .repositorio_sqlite import RepositorioSQLite
+from .adaptador_youtube import AdaptadorYouTube
 
 __all__ = [
-    "AudioAnalyzerAdapter",
-    "AudioEngineAdapter",
-    "CacheManagerAdapter",
-    "ConnectivityAdapter",
-    "LocalLibraryAdapter",
-    "SQLiteRepository",
-    "YouTubeAdapter",
+    "AdaptadorAnalizadorAudio",
+    "AdaptadorMotorAudio",
+    "AdaptadorGestorCache",
+    "AdaptadorConectividad",
+    "AdaptadorBibliotecaLocal",
+    "RepositorioSQLite",
+    "AdaptadorYouTube",
 ]

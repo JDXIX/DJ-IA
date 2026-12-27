@@ -4,6 +4,25 @@
 
 ---
 
+## B02 — Fluidez, Rendimiento y Código 100 % Español Latino
+- **Estado:** CERRADO — publicado en `main` con tag inmutable `b02-v1.1` *(verificado automáticamente; validación audible real diferida a `B08` por decisión del usuario)*
+- **Período:** 2026-12-26 a 2026-12-26
+- **Tag Git:** `b02-v1.1`
+- **Bitácoras:** `Progreso/Bitacora/B02_Desarrollo_2026-12-26_003.md`, `Progreso/Bitacora/B02_Desarrollo_2026-12-26_004.md`
+- **Qué se pidió:** mejorar extracción YouTube con `extractor_args`, eliminar bloqueos entre UI/volumen y operaciones de red/audio, reducir latencia de arranque JIT de `librosa`/`numba` y estandarizar el proyecto a código en español latino (`DEC-016`).
+- **Qué se hizo:**
+  - Soporte configurable de `extractor_args` (`['mweb', 'web_embedded']` por defecto) en `backend/infrastructure/adaptador_youtube.py` (`AdaptadorYouTube.construir_opciones_descarga`) con reintentos multi-cliente y manejo de DRM sin alterar `UNAVAILABLE` + `RuntimeError`.
+  - Desacople de locks (`DEC-017`): descarga y análisis de la pista inicial movidos fuera del lock principal en `backend/application/casos_uso.py`; `_lock_volumen` independiente en `backend/infrastructure/adaptador_motor_audio.py`.
+  - Precalentamiento JIT de `librosa`/`numba` en hilo secundario `daemon=True` al arrancar (`backend/infrastructure/adaptador_analizador_audio.py`, `backend/main.py`).
+  - Refactor `DEC-016`: los 14 módulos de `backend/`, clases principales, tipos en `frontend/src/` y documentación (`README.md`, `diseno.md`, `_Conocimiento/Patrones_DJ_IA.md`) renombrados a español latino ASCII limpio sin alterar rutas ni claves JSON del contrato HTTP/WS.
+  - Suite `pytest` ampliada a `10/10 PASSED` y `npm.cmd run build` en `0` errores; auditoría AST confirmando 0 imports externos en `backend/domain/`, 0 identificadores no-ASCII y 0 rutas locales de Windows.
+- **Decisiones clave:** `DEC-016`, `DEC-017` (ver `_Conocimiento/Registro_Decisiones.md`).
+- **Advertencias / deuda conocida para `B03`–`B08`:**
+  - Validación audible real en parlantes (volumen, descarga real y sesión continua) diferida a `B08` por decisión del usuario.
+  - Quedan algunos métodos/clases internas menores en inglés (`is_mixable`, `enqueue_track`, `score_candidates`, `plan_transition`, `search`, `create_app`, `_ThreeBandSplitter`, `_EchoBuffer`, `_DeckBuffer`), sin impacto funcional.
+
+---
+
 ## B01 — Base Funcional v1.0 (Línea base)
 - **Estado:** CERRADO — publicado en `main` con tag inmutable `b01-v1.0`
 - **Período:** 2026-12-23 a 2026-12-26

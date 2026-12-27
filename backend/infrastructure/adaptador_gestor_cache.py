@@ -9,11 +9,11 @@ from datetime import datetime, timezone
 from typing import Iterator, Optional
 from uuid import UUID, uuid4
 
-from backend.application.ports import ICacheManagerPort
-from backend.domain.entities import AudioCacheEntry
+from backend.application.puertos import ICacheManagerPort
+from backend.domain.entidades import EntradaCacheAudio
 
 
-class CacheManagerAdapter(ICacheManagerPort):
+class AdaptadorGestorCache(ICacheManagerPort):
     def __init__(self, db_path: str, cache_dir: str, max_bytes: int = 1500 * 1024 * 1024) -> None:
         self._db_path = db_path
         self._cache_dir = cache_dir
@@ -32,14 +32,14 @@ class CacheManagerAdapter(ICacheManagerPort):
         finally:
             conn.close()
 
-    def get_cache_dir(self) -> str:
+    def obtener_directorio_cache(self) -> str:
         os.makedirs(self._cache_dir, exist_ok=True)
         return self._cache_dir
 
-    def register_file(self, track_id: UUID, file_path: str, pinned: bool = False) -> AudioCacheEntry:
+    def registrar_archivo(self, track_id: UUID, file_path: str, pinned: bool = False) -> EntradaCacheAudio:
         size = os.path.getsize(file_path) if os.path.isfile(file_path) else 0
         now = datetime.now(timezone.utc)
-        entry = AudioCacheEntry(
+        entry = EntradaCacheAudio(
             cache_id=uuid4(),
             local_file_path=file_path,
             size_bytes=size,
@@ -66,17 +66,17 @@ class CacheManagerAdapter(ICacheManagerPort):
                     1 if pinned else 0,
                 ),
             )
-        self.enforce_limit()
+        self.aplicar_limite()
         return entry
 
-    def set_pinned(self, track_id: UUID, pinned: bool) -> None:
+    def establecer_fijado(self, track_id: UUID, pinned: bool) -> None:
         with self._lock, self._connect() as conn:
             conn.execute(
                 "UPDATE cache_entries SET pinned_for_playback = ?, last_accessed_at = ? WHERE track_id = ?",
                 (1 if pinned else 0, datetime.now(timezone.utc).isoformat(), str(track_id)),
             )
 
-    def get_cached_path(self, track_id: UUID) -> Optional[str]:
+    def obtener_ruta_cache(self, track_id: UUID) -> Optional[str]:
         with self._lock, self._connect() as conn:
             row = conn.execute(
                 "SELECT local_file_path FROM cache_entries WHERE track_id = ?", (str(track_id),)
@@ -89,7 +89,7 @@ class CacheManagerAdapter(ICacheManagerPort):
                 return row["local_file_path"]
         return None
 
-    def enforce_limit(self) -> int:
+    def aplicar_limite(self) -> int:
         removed = 0
         with self._lock, self._connect() as conn:
             rows = conn.execute(
@@ -112,7 +112,7 @@ class CacheManagerAdapter(ICacheManagerPort):
                 removed += 1
         return removed
 
-    def clear_session_cache(self) -> int:
+    def limpiar_cache_sesion(self) -> int:
         removed = 0
         with self._lock, self._connect() as conn:
             rows = conn.execute("SELECT local_file_path FROM cache_entries").fetchall()

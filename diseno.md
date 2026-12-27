@@ -57,23 +57,23 @@ DJ-IA/
 │   └── cache/                             # Caché temporal LRU de audio (auto-limpieza)
 ├── backend/
 │   ├── domain/                            # Núcleo puro: CERO imports externos
-│   │   ├── entities.py                    # Session, Track, QueueItem, TransitionPlan, SessionEvent, AudioCacheEntry
-│   │   ├── value_objects.py               # @dataclass(frozen=True) + Enums (MusicalContext, AcousticProfile, etc.)
-│   │   └── services.py                    # TrackScoringService, TransitionPlannerService
+│   │   ├── entidades.py                   # Sesion, Pista, ElementoCola, PlanTransicion, EventoSesion, EntradaCacheAudio
+│   │   ├── objetos_valor.py               # @dataclass(frozen=True) + Enums (ContextoMusical, PerfilAcustico, etc.)
+│   │   └── servicios.py                   # ServicioPuntuacionPistas, ServicioPlanificadorTransiciones
 │   ├── application/
-│   │   ├── ports.py                       # Interfaces ABC IInputPort / IOutputPort + Commands/Queries
-│   │   └── use_cases.py                   # Orquestación P0, cancelación limpia Deck B, logging de decisiones
+│   │   ├── puertos.py                     # Interfaces ABC IInputPort / IOutputPort + Commands/Queries
+│   │   └── casos_uso.py                   # Orquestación P0, cancelación limpia Deck B, logging de decisiones
 │   ├── interfaces/
-│   │   ├── rest_controller.py             # Endpoints FastAPI (solo traduce JSON <-> Commands/Queries)
-│   │   ├── ws_controller.py               # WebSocket /ws/session (telemetría 10-15 Hz)
-│   │   └── dtos.py                        # Esquemas Pydantic v2
+│   │   ├── controlador_rest.py            # Endpoints FastAPI (solo traduce JSON <-> Commands/Queries)
+│   │   ├── controlador_ws.py              # WebSocket /ws/session (telemetría 10-15 Hz)
+│   │   └── dto.py                         # Esquemas Pydantic v2
 │   ├── infrastructure/
-│   │   ├── sqlite_repository.py           # Repositorio SQLite ACID
-│   │   ├── youtube_adapter.py             # yt-dlp + ffmpeg (búsqueda y descarga temporal)
-│   │   ├── local_library_adapter.py       # Respaldo MP3 / WAV / FLAC / M4A
-│   │   ├── audio_analyzer_adapter.py      # librosa, scipy, pyloudnorm
-│   │   ├── audio_engine_adapter.py        # Doble deck PCM float32, time-stretch, sounddevice
-│   │   └── cache_manager_adapter.py       # Control de espacio LRU + pinning + limpieza al cerrar
+│   │   ├── repositorio_sqlite.py          # Repositorio SQLite ACID
+│   │   ├── adaptador_youtube.py           # yt-dlp + ffmpeg (búsqueda y descarga temporal)
+│   │   ├── adaptador_biblioteca_local.py  # Respaldo MP3 / WAV / FLAC / M4A
+│   │   ├── adaptador_analizador_audio.py  # librosa, scipy, pyloudnorm
+│   │   ├── adaptador_motor_audio.py       # Doble deck PCM float32, time-stretch, sounddevice
+│   │   └── adaptador_gestor_cache.py      # Control de espacio LRU + pinning + limpieza al cerrar
 │   └── main.py                            # Composition Root (inyección de dependencias + arranque)
 └── frontend/                              # React + TypeScript + Vite (UI visual responsiva)
 ```
