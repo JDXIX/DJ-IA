@@ -7,9 +7,16 @@ Incluye:
 """
 from __future__ import annotations
 
+import atexit
 import logging
+import importlib.util
+import pathlib
+import shutil
+import subprocess
+import sys
 import threading
 from typing import Any
+from uuid import uuid4
 
 import librosa
 import numpy as np
@@ -130,6 +137,18 @@ KEYWORD_MOODS = {
 class AdaptadorAnalizadorAudio(IAudioAnalyzerPort):
     TARGET_LUFS = -14.0
 
+    def __init__(self) -> None:
+        self._bloqueo_separacion = threading.Lock()
+        self._carpeta_separacion_actual: pathlib.Path | None = None
+        atexit.register(self.limpiar_separacion_actual)
+
+    def limpiar_separacion_actual(self) -> None:
+        with self._bloqueo_separacion:
+            carpeta = self._carpeta_separacion_actual
+            self._carpeta_separacion_actual = None
+            if carpeta is not None and carpeta.is_dir():
+                shutil.rmtree(carpeta)
+
     def iniciar_precalentamiento_acustico(self) -> None:
         """Ejecuta el calentamiento JIT de librosa fuera del arranque HTTP."""
         hilo = threading.Thread(target=self._precalentar_motor_acustico, daemon=True)
@@ -236,6 +255,90 @@ class AdaptadorAnalizadorAudio(IAudioAnalyzerPort):
             cue_out_seconds=round(cue_out, 2),
         )
         return acoustic, loudness
+
+    def separar_stems(
+        self,
+        ruta_audio: str,
+        directorio_salida: str,
+        usar_demucs: bool = False,
+    ) -> dict[str, str]:
+        if usar_demucs and importlib.util.find_spec("demucs") is None:
+            raise RuntimeError(
+                "Demucs es opcional y no está instalado. Usa la separación HPSS disponible en CPU."
+            )
+        with self._bloqueo_separacion:
+            carpeta_salida = pathlib.Path(directorio_salida) / f"stems_{uuid4().hex}"
+            carpeta_salida.mkdir(parents=True, exist_ok=False)
+            try:
+                rutas = (
+                    self._separar_con_demucs(ruta_audio, carpeta_salida)
+                    if usar_demucs
+                    else self._separar_con_hpss(ruta_audio, carpeta_salida)
+                )
+            except Exception:
+                shutil.rmtree(carpeta_salida)
+                raise
+            carpeta_anterior = self._carpeta_separacion_actual
+            self._carpeta_separacion_actual = carpeta_salida
+            if carpeta_anterior is not None and carpeta_anterior.is_dir():
+                shutil.rmtree(carpeta_anterior)
+            return rutas
+
+    @staticmethod
+    def _separar_con_hpss(wav_path: str, carpeta_salida: pathlib.Path) -> dict[str, str]:
+        audio, frecuencia = sf.read(wav_path, dtype="float32")
+        mono = audio if audio.ndim == 1 else np.mean(audio[:, :2], axis=1)
+        mono_22k = librosa.resample(mono, orig_sr=frecuencia, target_sr=22050)
+        armonica_22k, percusiva_22k = librosa.effects.hpss(mono_22k, margin=(2.0, 4.0))
+        capas = {
+            "armonica": librosa.resample(armonica_22k, orig_sr=22050, target_sr=frecuencia),
+            "percusiva": librosa.resample(percusiva_22k, orig_sr=22050, target_sr=frecuencia),
+        }
+        rutas: dict[str, str] = {}
+        for nombre, datos in capas.items():
+            if audio.ndim > 1:
+                datos = np.repeat(datos[:, None], min(audio.shape[1], 2), axis=1)
+            ruta = carpeta_salida / f"{nombre}.wav"
+            sf.write(str(ruta), datos, frecuencia, subtype="PCM_16")
+            rutas[nombre] = str(ruta)
+        return rutas
+
+    @staticmethod
+    def _separar_con_demucs(ruta_audio: str, carpeta_salida: pathlib.Path) -> dict[str, str]:
+        if importlib.util.find_spec("demucs") is None:
+            raise RuntimeError(
+                "Demucs es opcional y no está instalado. Usa la separación HPSS disponible en CPU."
+            )
+        try:
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "demucs",
+                    "--device",
+                    "cpu",
+                    "-n",
+                    "htdemucs",
+                    "-o",
+                    str(carpeta_salida),
+                    ruta_audio,
+                ],
+                check=True,
+                timeout=1200,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError("Demucs no pudo separar la pista solicitada.") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("La separación con Demucs superó el límite de 20 minutos.") from exc
+
+        carpeta_stems = carpeta_salida / "htdemucs" / pathlib.Path(ruta_audio).stem
+        rutas = {nombre: str(carpeta_stems / f"{nombre}.wav") for nombre in ("vocals", "drums", "bass", "other")}
+        faltantes = [ruta for ruta in rutas.values() if not pathlib.Path(ruta).is_file()]
+        if faltantes:
+            raise RuntimeError("Demucs terminó sin generar todos los stems esperados.")
+        return rutas
 
     def _estimate_camelot_key(self, y: np.ndarray, sr: int) -> str:
         try:

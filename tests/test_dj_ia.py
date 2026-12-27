@@ -20,7 +20,7 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from backend.domain.entidades import Sesion, EventoSesion, Pista
+from backend.domain.entidades import Sesion, EventoSesion, Pista, PlanTransicion
 from backend.domain.servicios import (
     ServicioPuntuacionPistas,
     ServicioPlanificadorTransiciones,
@@ -35,6 +35,9 @@ from backend.domain.objetos_valor import (
     FaseFiesta,
     OrigenElementoCola,
     PerfilSemantico,
+    PlanLoopRoll,
+    PuntoTransicion,
+    SaltoInterno,
     EstadoSesion,
     SeccionPista,
     TipoFuentePista,
@@ -175,6 +178,51 @@ def test_transition_planner_all_dj_strategies():
     assert p_safe.strategy == EstrategiaTransicion.SAFE_FALLBACK
 
 
+def test_planificador_loop_roll_y_corte_al_downbeat():
+    planner = ServicioPlanificadorTransiciones()
+    pista = Pista(
+        uuid4(),
+        TipoFuentePista.LOCAL_FILE,
+        "pista.wav",
+        "Tema de prueba",
+        "Artista",
+        180,
+        EstadoDisponibilidad.MIXABLE,
+        acoustic_profile=PerfilAcustico(
+            bpm=120.0,
+            rhythm_stability=0.9,
+            energy_score=0.8,
+            beat_timestamps=tuple(float(seg) for seg in range(0, 61)),
+            downbeat_timestamps=tuple(float(seg) for seg in range(0, 61, 2)),
+            sections=(SeccionPista("chorus_drop", 24.0, 48.0, 0.95),),
+        ),
+    )
+
+    loop = planner.planificar_loop_roll(pista, 4.0, FaseFiesta.BUILDUP, 60.0)
+    assert loop is not None
+    assert (loop.inicio_segundos, loop.fin_segundos, loop.repeticiones) == (22.0, 24.0, 2)
+    assert planner.planificar_loop_roll(pista, 4.0, FaseFiesta.PEAK, 60.0) is None
+    assert planner.planificar_loop_roll(pista, 4.0, FaseFiesta.BUILDUP, 23.0) is None
+
+    perfil_salto = PerfilAcustico(
+        bpm=120.0,
+        rhythm_stability=0.9,
+        energy_score=0.8,
+        beat_timestamps=tuple(float(seg) for seg in range(0, 61)),
+        downbeat_timestamps=tuple(float(seg) for seg in range(0, 61, 2)),
+        sections=(SeccionPista("chorus_drop", 40.0, 58.0, 0.95),),
+    )
+    salto = planner._plan_internal_jump(
+        perfil_salto,
+        entry_sec=10.0,
+        intensity=NivelIntensidad.HIGH,
+        party_phase=FaseFiesta.PEAK,
+    )
+    assert salto is not None
+    assert salto.from_seconds == 26.0
+    assert salto.to_seconds == 40.0
+
+
 def test_dsp_engine_bass_swap_hpf_echo_and_vocal_blend(tmp_path: pathlib.Path):
     wav_a = _make_club_wav(tmp_path / "a.wav", freq=220.0, duration_s=10.0, amp=0.18)
     wav_b = _make_club_wav(tmp_path / "b.wav", freq=330.0, duration_s=10.0, amp=0.30)
@@ -242,6 +290,112 @@ def test_mesa_dj_controles_y_seek_con_limites(tmp_path: pathlib.Path):
     assert motor.buscar_posicion(20.0) == pytest.approx(4.0, abs=1 / SAMPLE_RATE)
 
 
+def test_motor_loop_roll_y_pads_generados_sin_cortes(tmp_path: pathlib.Path):
+    ruta_audio = _make_club_wav(tmp_path / "loop.wav", duration_s=8.0)
+    motor = AdaptadorMotorAudio(headless=True)
+    motor.iniciar_pista("A", ruta_audio, uuid4(), gain_db=0.0)
+    motor.establecer_controles_mesa({"bpm": 240.0})
+    assert all(np.all(np.isfinite(pad)) and np.any(pad) for pad in motor._pads.values())
+
+    with pytest.raises(ValueError, match="loop-roll"):
+        motor.disparar_loop_roll(3, 2)
+    motor.disparar_loop_roll(1, 2)
+    assert motor.obtener_estado_reproduccion()["loop_roll_active"] is True
+    bloque = motor.renderizar_bloque(int(1.1 * SAMPLE_RATE))
+    assert np.all(np.isfinite(bloque))
+    assert motor.obtener_estado_reproduccion()["loop_roll_remaining"] == 1
+
+    motor.disparar_pad("impacto")
+    assert motor.obtener_estado_reproduccion()["pad_active"] is True
+    audio_pad = motor.renderizar_bloque(512)
+    assert np.all(np.isfinite(audio_pad))
+    assert float(np.max(np.abs(audio_pad))) > 0.0
+    motor.renderizar_bloque(SAMPLE_RATE)
+    assert motor.obtener_estado_reproduccion()["pad_active"] is False
+    with pytest.raises(ValueError, match="desconocido"):
+        motor.disparar_pad("alarma")
+
+    motor_automatico = AdaptadorMotorAudio(headless=True)
+    motor_automatico.iniciar_pista("A", ruta_audio, uuid4(), gain_db=0.0)
+    plan = PlanTransicion(
+        plan_id=uuid4(),
+        from_track_id=uuid4(),
+        to_track_id=uuid4(),
+        strategy=EstrategiaTransicion.SAFE_FALLBACK,
+        out_point=PuntoTransicion(6.0, 0, 1.0),
+        in_point=PuntoTransicion(0.0, 0, 1.0),
+        tempo_adjust_ratio=1.0,
+        target_duration_seconds=6,
+        reason="Prueba de loop-roll automatico.",
+        loop_roll=PlanLoopRoll(2.0, 3.0, 2),
+    )
+    motor_automatico.precargar_siguiente("B", ruta_audio, uuid4(), 0.0, plan)
+    estado = motor_automatico.obtener_estado_reproduccion()
+    assert estado["loop_roll_active"] is True
+    assert estado["loop_roll_remaining"] == 2
+
+
+def test_corte_interno_aplica_fundido_en_downbeat(tmp_path: pathlib.Path):
+    ruta_audio = _make_club_wav(tmp_path / "corte.wav", duration_s=8.0)
+    motor = AdaptadorMotorAudio(headless=True)
+    deck = motor._load_pcm_buffer(ruta_audio, uuid4(), gain_db=0.0, cue_in=0.0)
+    deck.position = SAMPLE_RATE
+    deck.internal_jump = SaltoInterno(1.0, 5.0, "Coro")
+
+    bloque = motor._read_deck_frames_with_jump(deck, 4096)
+    assert bloque.shape == (4096, 2)
+    assert np.all(np.isfinite(bloque))
+    assert deck.jump_done is True
+    assert deck.position == 5 * SAMPLE_RATE + 4096
+
+
+def test_separacion_hpss_y_demucs_opcional(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path):
+    ruta_audio = _make_club_wav(tmp_path / "capas.wav", duration_s=4.0)
+    analizador = AdaptadorAnalizadorAudio()
+    rutas = analizador.separar_stems(ruta_audio, str(tmp_path))
+
+    assert set(rutas) == {"armonica", "percusiva"}
+    for ruta in rutas.values():
+        audio, frecuencia = sf.read(ruta, dtype="float32")
+        assert frecuencia == SAMPLE_RATE
+        assert audio.shape == (4 * SAMPLE_RATE, 2)
+        assert np.all(np.isfinite(audio))
+        assert float(np.max(np.abs(audio))) > 0.0
+
+    monkeypatch.setattr(
+        "backend.infrastructure.adaptador_analizador_audio.importlib.util.find_spec",
+        lambda nombre: None,
+    )
+    with pytest.raises(RuntimeError, match="Demucs es opcional"):
+        analizador.separar_stems(ruta_audio, str(tmp_path), usar_demucs=True)
+    carpeta_anterior = pathlib.Path(rutas["armonica"]).parent
+    assert carpeta_anterior.is_dir()
+    assert len(list(tmp_path.glob("stems_*"))) == 1
+
+    def separar_hpss_fallido(_ruta_audio: str, _carpeta_salida: pathlib.Path) -> dict[str, str]:
+        raise RuntimeError("Fallo de separacion simulado.")
+
+    monkeypatch.setattr(analizador, "_separar_con_hpss", separar_hpss_fallido)
+    with pytest.raises(RuntimeError, match="Fallo de separacion simulado"):
+        analizador.separar_stems(ruta_audio, str(tmp_path))
+    assert carpeta_anterior.is_dir()
+    assert len(list(tmp_path.glob("stems_*"))) == 1
+
+    def separar_hpss_falso(_ruta_audio: str, carpeta_salida: pathlib.Path) -> dict[str, str]:
+        ruta = carpeta_salida / "armonica.wav"
+        ruta.write_bytes(b"audio")
+        return {"armonica": str(ruta)}
+
+    monkeypatch.setattr(analizador, "_separar_con_hpss", separar_hpss_falso)
+    rutas_nuevas = analizador.separar_stems(ruta_audio, str(tmp_path))
+
+    assert not carpeta_anterior.exists()
+    assert pathlib.Path(rutas_nuevas["armonica"]).is_file()
+    assert len(list(tmp_path.glob("stems_*"))) == 1
+    analizador.limpiar_separacion_actual()
+    assert list(tmp_path.glob("stems_*")) == []
+
+
 def test_sqlite_presets_history_and_cache_lru(tmp_path: pathlib.Path):
     db_path = str(tmp_path / "dj_ia.db")
     cache_dir = str(tmp_path / "cache")
@@ -286,6 +440,11 @@ def test_rest_presets_history_and_websocket(tmp_path: pathlib.Path):
     client = TestClient(app)
 
     assert client.get("/api/health").status_code == 200
+    assert client.post("/api/player/loop-roll", json={"barras": 3}).status_code == 422
+    assert client.post("/api/player/pad", json={"nombre": "sirena"}).status_code == 422
+    assert client.post("/api/player/loop-roll", json={"barras": 1}).status_code == 400
+    assert client.post("/api/player/pad", json={"nombre": "impacto"}).status_code == 400
+    assert client.post("/api/player/stems", json={}).status_code == 400
     assert client.get("/api/presets").json()["presets"] == []
     assert client.get("/api/history").json()["history"] == []
 

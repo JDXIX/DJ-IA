@@ -244,6 +244,17 @@ body {
   width: 100%;
 }
 
+.fila-pads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.texto-secundario {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .meta-row {
   display: flex;
   justify-content: space-between;

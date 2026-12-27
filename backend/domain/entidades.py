@@ -10,6 +10,7 @@ from .objetos_valor import (
     PerfilAcustico,
     EstadoDisponibilidad,
     RitmoCambio,
+    PlanLoopRoll,
     SaltoInterno,
     PerfilSonoridad,
     ContextoMusical,
@@ -106,6 +107,7 @@ class PlanTransicion:
     use_echo_out: bool = False
     use_vocal_blend: bool = False
     internal_jump: Optional[SaltoInterno] = None
+    loop_roll: Optional[PlanLoopRoll] = None
 
 
 @dataclass

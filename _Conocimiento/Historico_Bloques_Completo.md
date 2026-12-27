@@ -4,6 +4,25 @@
 
 ---
 
+## B04 — Mezclas Creativas: FX, Loops, Sampler y Stems
+- **Estado:** CERRADO — publicado en `main` con tag inmutable `b04-v1.3` *(verificado automáticamente; validación audible real diferida a `B08` por decisión del usuario)*
+- **Período:** 2026-12-26 a 2026-12-26
+- **Tag Git:** `b04-v1.3`
+- **Bitácora:** `Progreso/Bitacora/B04_Desarrollo_2026-12-26_006.md`
+- **Qué se pidió:** loops y *loop-roll* de *buildup* antes del drop, sampler/pads de efectos de sonido, cortes limpios al coro/hook y separación de stems escalable (`HPSS` mejorado + plug-in opcional de `demucs`) en CPU ($0).
+- **Qué se hizo:**
+  - Planificación de *loop-roll* automático en `BUILDUP` y cortes internos alineados a *downbeats* en `backend/domain/servicios.py`.
+  - Motor DSP con `_leer_frames_con_loop` vectorizado y rampa anti-clic (`10 ms`), *loop-roll* manual (1/2/4/8 compases), pads sintetizados en CPU (`subida`, `impacto`, `transicion`) con `_lock_pads` independiente y fundido de potencia constante en cortes internos (`backend/infrastructure/adaptador_motor_audio.py`).
+  - Separación local de stems en CPU (`HPSS` `margin=(2.0, 4.0)`) con retención acotada en caché (`DEC-019`) y ruta opcional `demucs` en `backend/infrastructure/adaptador_analizador_audio.py`.
+  - Endpoints `POST /api/player/loop-roll`, `POST /api/player/pad`, `POST /api/player/stems` y controles en mesa DJ colapsable (`frontend/src/App.tsx`).
+  - Suite `pytest` ampliada a `17/17 PASSED` y `npm.cmd run build` en `0` errores; auditoría AST limpia.
+- **Decisiones clave:** `DEC-019` (ver `_Conocimiento/Registro_Decisiones.md`).
+- **Advertencias / deuda conocida para `B05`–`B08`:**
+  - Validación audible real en parlantes y prueba opcional con `demucs` instalado diferidas a `B08` por decisión del usuario.
+  - La reproducción interactiva por capas de stems/mashup completo queda fuera de la ruta obligatoria en CPU; se mantiene `HPSS` en transiciones vocal-sobre-beat.
+
+---
+
 ## B03 — Motor DJ Real: Mesa Colapsable, Pedalboard y Multi-Fuente
 - **Estado:** CERRADO — publicado en `main` con tag inmutable `b03-v1.2` *(verificado automáticamente; validación audible real diferida a `B08` por decisión del usuario)*
 - **Período:** 2026-12-26 a 2026-12-26

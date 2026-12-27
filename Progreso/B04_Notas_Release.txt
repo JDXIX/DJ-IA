@@ -1,0 +1,13 @@
+DJ IA - Notas de Release Bloque B04 (v1.3)
+
+Resumen de mejoras de mezclas creativas, loops, sampler y separacion de stems (rama main, tag b04-v1.3):
+
+- Planificacion automatica de loop-roll de un compas antes del coro o drop durante la fase de subida con BPM confiable, mas disparo manual de loop-roll de 1, 2, 4 u 8 compases con rampa corta anti-clic.
+- Sampler y pads de efectos de sonido (subida, impacto y transicion) sintetizados localmente en CPU sin dependencias nuevas ni archivos propietarios, con lock independiente del hilo principal de audio.
+- Cortes internos alineados a downbeats disponibles con fundido de potencia constante para saltos suaves hacia el coro o hook.
+- Separacion de stems local en CPU mediante HPSS mejorado (capas armonica y percusiva) con retencion acotada en cache y limpieza automatica (DEC-019), mas ruta opcional para Demucs en CPU cuando el usuario lo instale.
+- Nuevos endpoints REST para loop-roll, pads y separacion de stems integrados a la mesa DJ colapsable en React.
+- Suite de pruebas automatizadas ampliada a 17 de 17 pruebas aprobadas en pytest (incluyendo aislamiento de dominio, loop-roll, pads, cortes en downbeat y separacion de stems) y compilacion de produccion del frontend sin errores.
+- Nota de validacion: este bloque queda verificado de forma automatizada; la validacion audible integral en parlantes reales y una eventual prueba con Demucs instalado quedan diferidas a B08 por decision del usuario.
+
+Siguiente bloque planificado (B05): afinar progresion de fases adaptable a cualquier situacion, escalado natural de BPM por bloques de genero, reaccion a omisiones y mejora de busqueda YouTube.

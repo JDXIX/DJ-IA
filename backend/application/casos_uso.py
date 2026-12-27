@@ -77,6 +77,7 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
         self._prep_generation = 0
         self._preparing_track_id: Optional[UUID] = None
         self._prepared_track_id: Optional[UUID] = None
+        self._stems_por_pista: dict[UUID, dict[str, str]] = {}
         self._status_notice: str = ""
 
         # Recuperar sesión activa si existía en SQLite (RF-062)
@@ -270,6 +271,15 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
                         "use_hpf_sweep": plan.use_hpf_sweep,
                         "use_echo_out": plan.use_echo_out,
                         "use_vocal_blend": plan.use_vocal_blend,
+                        "loop_roll": (
+                            {
+                                "inicio_segundos": plan.loop_roll.inicio_segundos,
+                                "fin_segundos": plan.loop_roll.fin_segundos,
+                                "repeticiones": plan.loop_roll.repeticiones,
+                            }
+                            if plan.loop_roll
+                            else None
+                        ),
                         "internal_jump": (
                             {
                                 "from_seconds": plan.internal_jump.from_seconds,
@@ -464,6 +474,42 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
         self._audio_engine.establecer_controles_mesa(controles_actualizados)
         return self.obtener_sesion_actual() or {}
 
+    def disparar_loop_roll(self, barras: int, repeticiones: int = 2) -> dict[str, Any]:
+        with self._lock:
+            self._require_active_session()
+        self._audio_engine.disparar_loop_roll(barras, repeticiones)
+        return self.obtener_sesion_actual() or {}
+
+    def disparar_pad(self, nombre: str) -> dict[str, Any]:
+        with self._lock:
+            self._require_active_session()
+        self._audio_engine.disparar_pad(nombre)
+        return self.obtener_sesion_actual() or {}
+
+    def separar_stems_actual(self, usar_demucs: bool = False) -> dict[str, Any]:
+        with self._lock:
+            sesion = self._require_active_session()
+            id_pista = sesion.current_track_id
+            id_sesion = sesion.session_id
+        if id_pista is None:
+            raise RuntimeError("No hay una pista activa para separar.")
+        ruta_audio = self._cache_manager.obtener_ruta_cache(id_pista)
+        if ruta_audio is None:
+            raise RuntimeError("El audio activo no está disponible en la caché para separar stems.")
+        stems = self._analyzer.separar_stems(
+            ruta_audio,
+            self._cache_manager.obtener_directorio_cache(),
+            usar_demucs=usar_demucs,
+        )
+        with self._lock:
+            if self._session is not None and self._session.session_id == id_sesion:
+                self._stems_por_pista.clear()
+                self._stems_por_pista[id_pista] = stems
+        return {
+            "metodo": "Demucs" if usar_demucs else "HPSS",
+            "componentes": list(stems),
+        }
+
     def buscar_posicion(self, posicion_segundos: float) -> dict[str, Any]:
         with self._lock:
             self._require_active_session()
@@ -632,6 +678,12 @@ class OrquestadorSesionDJ(ISessionUseCasePort):
                     party_phase=self._session.party_phase,
                     urgent=urgent,
                     current_position_seconds=pos_sec,
+                )
+                plan.loop_roll = self._planner.planificar_loop_roll(
+                    current_track,
+                    pos_sec,
+                    self._session.party_phase,
+                    plan.out_point.position_seconds,
                 )
                 self._session.active_transition_plan = plan
                 self._session_repo.save(self._session)

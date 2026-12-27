@@ -127,6 +127,8 @@ export default function App() {
   const [valorPosicionPista, setValorPosicionPista] = useState(0);
   const busquedaActivaRef = useRef(false);
   const temporizadorMesaRef = useRef<number | null>(null);
+  const [separandoStems, setSeparandoStems] = useState(false);
+  const [resultadoStems, setResultadoStems] = useState("");
 
   const [modal, setModal] = useState<ConfirmModalState | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -300,6 +302,27 @@ export default function App() {
   function aplicarPosicionPista() {
     busquedaActivaRef.current = false;
     api.buscarPosicionPista(valorPosicionPista).then(setSession).catch((e) => setError((e as Error).message));
+  }
+
+  function dispararLoopRoll(barras: 1 | 2 | 4 | 8) {
+    api.dispararLoopRoll(barras).then(setSession).catch((e) => setError((e as Error).message));
+  }
+
+  function dispararPad(nombre: "subida" | "impacto" | "transicion") {
+    api.dispararPad(nombre).then(setSession).catch((e) => setError((e as Error).message));
+  }
+
+  async function separarStemsActuales(usarDemucs: boolean) {
+    setSeparandoStems(true);
+    setResultadoStems("");
+    try {
+      const resultado = await api.separarStems(usarDemucs);
+      setResultadoStems(`${resultado.metodo}: ${resultado.componentes.join(", ")}`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSeparandoStems(false);
+    }
   }
 
   async function manejarInicioSorprendente() {
@@ -984,6 +1007,68 @@ export default function App() {
                         />
                       </div>
                     ))}
+                    <div className="control-mezcla">
+                      <label>Loop-roll para buildup</label>
+                      <div className="fila-pads">
+                        {([1, 2, 4] as const).map((barras) => (
+                          <button
+                            className="btn btn-sm"
+                            key={barras}
+                            disabled={!session.playback.playing}
+                            onClick={() => dispararLoopRoll(barras)}
+                          >
+                            {barras} compás{barras > 1 ? "es" : ""}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="texto-secundario">
+                        {session.playback.loop_roll_active
+                          ? `Loop activo · ${session.playback.loop_roll_remaining} repeticiones`
+                          : "El loop se repite dos veces y se libera automáticamente."}
+                      </span>
+                    </div>
+                    <div className="control-mezcla">
+                      <label>Sampler · sonidos generados localmente</label>
+                      <div className="fila-pads">
+                        {([
+                          ["subida", "Subida"],
+                          ["impacto", "Impacto"],
+                          ["transicion", "Transición"],
+                        ] as const).map(([nombre, etiqueta]) => (
+                          <button
+                            className="btn btn-sm"
+                            key={nombre}
+                            disabled={!session.playback.playing}
+                            onClick={() => dispararPad(nombre)}
+                          >
+                            {etiqueta}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="control-mezcla">
+                      <label>Separación de capas para mezcla</label>
+                      <div className="fila-pads">
+                        <button
+                          className="btn btn-sm"
+                          disabled={!session.playback.playing || separandoStems}
+                          onClick={() => separarStemsActuales(false)}
+                        >
+                          {separandoStems ? "Separando..." : "HPSS · CPU"}
+                        </button>
+                        <button
+                          className="btn btn-sm"
+                          disabled={!session.playback.playing || separandoStems}
+                          onClick={() => separarStemsActuales(true)}
+                        >
+                          Demucs · opcional
+                        </button>
+                      </div>
+                      <span className="texto-secundario">
+                        Demucs puede obtener voces, percusión, bajo y otros instrumentos; podría descargar su modelo al primer uso.
+                      </span>
+                      {resultadoStems && <span className="texto-secundario">{resultadoStems}</span>}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1020,6 +1105,11 @@ export default function App() {
                       )}
                       {session.transition_plan?.use_vocal_blend && (
                         <span className="badge badge-ok">Vocal/Beat Blend</span>
+                      )}
+                      {session.transition_plan?.loop_roll && (
+                        <span className="badge badge-ok">
+                          Loop-roll antes del drop · {session.transition_plan.loop_roll.repeticiones} repeticiones
+                        </span>
                       )}
                       {session.transition_plan?.internal_jump && (
                         <span className="badge badge-ok">Salto Intro→Coro</span>

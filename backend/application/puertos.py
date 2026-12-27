@@ -92,6 +92,18 @@ class ISessionUseCasePort(ABC):
         ...
 
     @abstractmethod
+    def disparar_loop_roll(self, barras: int, repeticiones: int = 2) -> dict[str, Any]:
+        ...
+
+    @abstractmethod
+    def disparar_pad(self, nombre: str) -> dict[str, Any]:
+        ...
+
+    @abstractmethod
+    def separar_stems_actual(self, usar_demucs: bool = False) -> dict[str, Any]:
+        ...
+
+    @abstractmethod
     def establecer_fase_fiesta(self, phase: Optional[FaseFiesta], locked: bool = True) -> dict[str, Any]:
         ...
 
@@ -208,6 +220,12 @@ class IAudioAnalyzerPort(ABC):
         ...
 
     @abstractmethod
+    def separar_stems(
+        self, ruta_audio: str, directorio_salida: str, usar_demucs: bool = False
+    ) -> dict[str, str]:
+        ...
+
+    @abstractmethod
     def classify_semantics(self, title: str, artist: str, query_hint: str = "") -> PerfilSemantico:
         ...
 
@@ -254,6 +272,14 @@ class IAudioEnginePort(ABC):
 
     @abstractmethod
     def establecer_controles_mesa(self, controles: dict[str, object]) -> None:
+        ...
+
+    @abstractmethod
+    def disparar_loop_roll(self, barras: int, repeticiones: int = 2) -> None:
+        ...
+
+    @abstractmethod
+    def disparar_pad(self, nombre: str) -> None:
         ...
 
     @abstractmethod

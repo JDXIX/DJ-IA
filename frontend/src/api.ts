@@ -114,6 +114,24 @@ export const api = {
       body: JSON.stringify({ posicion_segundos: posicionSegundos }),
     }),
 
+  dispararLoopRoll: (barras: 1 | 2 | 4 | 8, repeticiones = 2) =>
+    solicitar<EstadoSesionDTO>("/api/player/loop-roll", {
+      method: "POST",
+      body: JSON.stringify({ barras, repeticiones }),
+    }),
+
+  dispararPad: (nombre: "subida" | "impacto" | "transicion") =>
+    solicitar<EstadoSesionDTO>("/api/player/pad", {
+      method: "POST",
+      body: JSON.stringify({ nombre }),
+    }),
+
+  separarStems: (usarDemucs = false) =>
+    solicitar<{ metodo: string; componentes: string[] }>("/api/player/stems", {
+      method: "POST",
+      body: JSON.stringify({ usar_demucs: usarDemucs }),
+    }),
+
   finalizar: () =>
     solicitar<{ status: string; cache_files_removed?: number }>("/api/session/finalize", {
       method: "POST",

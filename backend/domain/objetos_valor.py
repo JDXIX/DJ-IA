@@ -84,6 +84,13 @@ class SaltoInterno:
 
 
 @dataclass(frozen=True)
+class PlanLoopRoll:
+    inicio_segundos: float
+    fin_segundos: float
+    repeticiones: int
+
+
+@dataclass(frozen=True)
 class ContextoMusical:
     """Contexto multidimensional independiente: evento + emoción + intensidad + preferencias (RN-01, RN-02)."""
 

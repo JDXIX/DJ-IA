@@ -1,7 +1,7 @@
 # DJ IA — Registro Global de Decisiones Técnicas (`DEC-NNN`)
 
 > Numeración única y correlativa para todo el proyecto (nunca se reinicia). Permite rastrear desde cualquier bloque futuro por qué se tomó una decisión en bloques anteriores.
-> **Próximo consecutivo:** `DEC-019`
+> **Próximo consecutivo:** `DEC-020`
 
 ---
 
@@ -112,3 +112,9 @@
 - **Contexto:** B03 requiere filtros y efectos de audio maduros y un respaldo multi-fuente cuando YouTube no permita procesar una pista.
 - **Decisión:** Integrar `Spotify Pedalboard` en CPU para filtros resonantes y efectos de retardo/reverberación, y reutilizar `yt-dlp` para buscar y obtener audio de SoundCloud como alternativa. Mantener el dominio sin dependencias externas.
 - **Justificación:** Reutiliza herramientas existentes y una librería open-source con soporte Windows, manteniendo el camino de audio local. Pedalboard declara licencia GPL-3.0; la compatibilidad con la licencia y distribución de DJ IA queda pendiente de auditoría antes de publicar una release.
+
+### [DEC-019] Separación de stems local y retención acotada
+- **Bloque:** `B04` | **Fecha:** 2026-12-26 | **Estado:** Aplicada en desarrollo
+- **Contexto:** La separación de audio debe funcionar en CPU sin imponer dependencias neuronales ni acumular directorios de resultados en la caché.
+- **Decisión:** Mantener HPSS como método local predeterminado; ofrecer Demucs solo por solicitud explícita y sin convertirlo en dependencia obligatoria. Guardar resultados bajo la caché, conservar el último resultado correcto, eliminarlo al generar uno nuevo correctamente o al cerrar el proceso, y preservar el resultado previo si una separación nueva falla.
+- **Justificación:** Reutiliza las herramientas ya instaladas, mantiene los costes obligatorios en cero y limita residuos sin bloquear los locks de sesión, volumen ni audio durante el procesamiento.

@@ -1,10 +1,10 @@
 # DJ IA — Resumen Global (Espejo para Proyecto de ChatGPT)
 
 **Última actualización:** 2026-12-26  
-**Versión publicada en GitHub:** `v1.2` (rama `main`, tag `b03-v1.2`)  
+**Versión publicada en GitHub:** `v1.3` (rama `main`, tag `b04-v1.3`)  
 **Repositorio:** `https://github.com/JDXIX/DJ-IA`  
-**Bloque recién cerrado:** `B03` — Motor DJ Real: Mesa Colapsable, Pedalboard y Multi-Fuente (tag inmutable `b03-v1.2` en `main`)  
-**Siguiente bloque:** `B04` — Mezclas Creativas: FX, Loops, Sampler y Stems
+**Bloque recién cerrado:** `B04` — Mezclas Creativas: FX, Loops, Sampler y Stems (tag inmutable `b04-v1.3` en `main`)  
+**Siguiente bloque:** `B05` — Inteligencia Musical, Fases y Narrativa
 
 ---
 
@@ -31,14 +31,15 @@
 ---
 
 ## 3. Estado actual real (Hechos confirmados vs. Pendientes)
-- **Implementado y verificado automáticamente (`B01`–`B03`):**
+- **Implementado y verificado automáticamente (`B01`–`B04`):**
   - Backend DDD + Clean Architecture 4 capas en Python 3.11 + FastAPI + SQLite ACID + motor de audio doble deck (`sounddevice` + `FFmpeg 9.1` con `librubberband` + `Spotify Pedalboard 0.9.26`) + analizador (`librosa`, `scipy`, `pyloudnorm` a `-14 LUFS`, Rueda de Camelot, secciones/drop).
   - Mejoras de `B02`: `extractor_args` configurables (`['mweb', 'web_embedded']`), desacople de locks (`DEC-017`), precalentamiento JIT en hilo secundario y código/módulos en español latino ASCII limpio (`DEC-016`).
   - Mejoras de `B03`: filtros resonantes HPF/LPF, delay al BPM y reverb con `Pedalboard` (`DEC-018`), EQ maestra 3 bandas, crossfader manual, sincronización al fotograma de salida, *seek* con rampa anti-clic, mesa DJ virtual colapsable (`RF-063`) y respaldo multi-fuente con SoundCloud `scsearch:` (`RF-019`).
-  - Frontend React + TypeScript + Vite (`frontend/dist/`, 0 errores) y suite `pytest` (`13/13 PASSED`, incluyendo aislamiento AST de `backend/domain/`).
-- **Pendiente de implementar (`B04`–`B07`) y validar en vivo (`B08`):**
-  - `B04`: loops/loop-roll de *buildup*, sampler/pads de efectos de sonido, cortes limpios al coro/hook y stems escalables (`HPSS` mejorado + plug-in opcional `demucs`).
-  - `B05`–`B07`: inteligencia musical avanzada, UI Pro y planificador de eventos.
+  - Mejoras de `B04`: *loop-roll* automático en `BUILDUP` y manual (1/2/4/8 compases), pads sintetizados en CPU (`subida`, `impacto`, `transicion`), cortes al *downbeat* con fundido de potencia constante y separación local de stems `HPSS` con retención acotada (`DEC-019`) + ruta opcional `demucs`.
+  - Frontend React + TypeScript + Vite (`frontend/dist/`, 0 errores) y suite `pytest` (`17/17 PASSED`, incluyendo aislamiento AST de `backend/domain/`).
+- **Pendiente de implementar (`B05`–`B07`) y validar en vivo (`B08`):**
+  - `B05`: inteligencia musical, progresión de fases adaptable, escalado natural de BPM por bloques de género, reacción a omisiones y mejora de búsqueda YouTube.
+  - `B06`–`B07`: experiencia visual en vivo (UI Pro) y planificador de eventos + memoria avanzada.
   - `B08`: validación audible integral en parlantes reales (diferida a `B08` por decisión del usuario) y revisión de licencia `GPL-3.0` de `Pedalboard` antes de distribuir.
 
 ---

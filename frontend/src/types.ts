@@ -54,6 +54,11 @@ export interface PlanTransicionDTO {
   use_hpf_sweep?: boolean;
   use_echo_out?: boolean;
   use_vocal_blend?: boolean;
+  loop_roll?: {
+    inicio_segundos: number;
+    fin_segundos: number;
+    repeticiones: number;
+  } | null;
   internal_jump?: {
     from_seconds: number;
     to_seconds: number;
@@ -71,6 +76,9 @@ export interface EstadoReproduccionDTO {
   master_volume: number;
   muted: boolean;
   next_preloaded: boolean;
+  loop_roll_active: boolean;
+  loop_roll_remaining: number;
+  pad_active: boolean;
   mixer_controls: ControlesMesaDTO;
 }
 

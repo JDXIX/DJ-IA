@@ -10,6 +10,7 @@ from uuid import uuid4
 from .entidades import Sesion, Pista, PlanTransicion
 from .objetos_valor import (
     NivelIntensidad,
+    PlanLoopRoll,
     SaltoInterno,
     FaseFiesta,
     PuntoTransicion,
@@ -332,12 +333,54 @@ class ServicioPlanificadorTransiciones:
         sections = getattr(prof_b, "sections", ()) or ()
         chorus = next((s for s in sections if s.label == "chorus_drop" and s.start_seconds > entry_sec + 22.0), None)
         if chorus is not None:
+            grid = tuple(getattr(prof_b, "downbeat_timestamps", ()) or getattr(prof_b, "beat_timestamps", ()) or ())
+            inicio_salto = entry_sec + 16.0
+            candidatos_inicio = [tiempo for tiempo in grid if inicio_salto <= tiempo < chorus.start_seconds]
+            if candidatos_inicio:
+                inicio_salto = candidatos_inicio[0]
+            candidatos_coro = [tiempo for tiempo in grid if abs(tiempo - chorus.start_seconds) <= 0.75]
+            inicio_coro = min(candidatos_coro, key=lambda tiempo: abs(tiempo - chorus.start_seconds)) if candidatos_coro else chorus.start_seconds
+            if inicio_coro <= inicio_salto:
+                return None
             return SaltoInterno(
-                from_seconds=round(entry_sec + 16.0, 2),
-                to_seconds=round(chorus.start_seconds, 2),
-                reason="Edición interna PEAK (RF-041): enlace temporal intro -> coro/drop.",
+                from_seconds=round(inicio_salto, 2),
+                to_seconds=round(inicio_coro, 2),
+                reason="Edición interna al downbeat (RF-041): enlace temporal hacia el coro/drop.",
             )
         return None
+
+    def planificar_loop_roll(
+        self,
+        pista: Pista,
+        posicion_actual: float,
+        fase: FaseFiesta,
+        punto_salida: float,
+    ) -> Optional[PlanLoopRoll]:
+        if fase != FaseFiesta.BUILDUP or pista.acoustic_profile is None:
+            return None
+        perfil = pista.acoustic_profile
+        if perfil.bpm < 60.0 or perfil.bpm > 200.0 or perfil.rhythm_stability < self.MIN_RHYTHM_STABILITY:
+            return None
+        siguiente_drop = next(
+            (
+                seccion.start_seconds
+                for seccion in perfil.sections
+                if seccion.label == "chorus_drop"
+                and posicion_actual + 5.0 < seccion.start_seconds <= posicion_actual + 35.0
+            ),
+            None,
+        )
+        if siguiente_drop is None or siguiente_drop > punto_salida:
+            return None
+        duracion_compas = 240.0 / perfil.bpm
+        inicio = siguiente_drop - duracion_compas
+        if inicio <= posicion_actual + 1.0:
+            return None
+        return PlanLoopRoll(
+            inicio_segundos=round(inicio, 3),
+            fin_segundos=round(siguiente_drop, 3),
+            repeticiones=2,
+        )
 
     @staticmethod
     def _snap_to_grid(target: float, grid: tuple[float, ...]) -> float:

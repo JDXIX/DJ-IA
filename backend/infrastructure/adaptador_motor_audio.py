@@ -155,6 +155,11 @@ class _DeckBuffer:
     jump_done: bool = False
     # Opcional: versión filtrada percusiva/vocal (HPSS) de los primeros 12 s para blend creativo
     percussive_intro: Optional[np.ndarray] = None
+    inicio_loop_frame: Optional[int] = None
+    fin_loop_frame: Optional[int] = None
+    repeticiones_loop: int = 0
+    fundido_loop_pendiente: int = 0
+    loop_automatico: bool = False
     eq: _ThreeBandSplitter = field(default_factory=_ThreeBandSplitter)
 
     @property
@@ -179,6 +184,7 @@ class AdaptadorMotorAudio(IAudioEnginePort):
         self._lock = threading.RLock()
         self._lock_volumen = threading.RLock()
         self._lock_mesa = threading.RLock()
+        self._lock_pads = threading.Lock()
         self._decks: dict[str, Optional[_DeckBuffer]] = {"A": None, "B": None}
         self._active_deck: str = "A"
         self._next_deck: Optional[str] = None
@@ -189,6 +195,9 @@ class AdaptadorMotorAudio(IAudioEnginePort):
         self._ganancias_eq = {"bajos_db": 0.0, "medios_db": 0.0, "agudos_db": 0.0}
         self._crossfader_manual: Optional[float] = None
         self._fundido_busqueda_frames = 0
+        self._pads = self._crear_pads()
+        self._pad_actual: Optional[np.ndarray] = None
+        self._pad_posicion = 0
 
         self._playing: bool = False
         self._paused: bool = False
@@ -263,13 +272,27 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                     pass
 
         with self._lock:
+            deck_activo = self._decks[self._active_deck]
+            if deck_activo is not None and deck_activo.loop_automatico:
+                self._limpiar_loop(deck_activo)
             self._decks[deck] = buf
             self._next_deck = deck
             self._pending_plan = plan
+            if plan.loop_roll and deck_activo is not None and deck_activo.inicio_loop_frame is None:
+                inicio = int(plan.loop_roll.inicio_segundos * SAMPLE_RATE)
+                fin = int(plan.loop_roll.fin_segundos * SAMPLE_RATE)
+                if deck_activo.position < inicio < fin <= len(deck_activo.samples):
+                    deck_activo.inicio_loop_frame = inicio
+                    deck_activo.fin_loop_frame = fin
+                    deck_activo.repeticiones_loop = plan.loop_roll.repeticiones
+                    deck_activo.loop_automatico = True
 
     def cancelar_precarga(self) -> None:
         with self._lock:
             if not self._in_transition and self._next_deck:
+                deck_activo = self._decks[self._active_deck]
+                if deck_activo is not None and deck_activo.loop_automatico:
+                    self._limpiar_loop(deck_activo)
                 self._decks[self._next_deck] = None
                 self._next_deck = None
                 self._pending_plan = None
@@ -280,6 +303,9 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                 return False
             if self._in_transition:
                 return True
+            deck_activo = self._decks[self._active_deck]
+            if deck_activo is not None:
+                self._limpiar_loop(deck_activo)
             self._echo.reset()
             self._in_transition = True
             self._transition_total_frames = max(SAMPLE_RATE, int(duration_seconds * SAMPLE_RATE))
@@ -318,6 +344,34 @@ class AdaptadorMotorAudio(IAudioEnginePort):
         if datos:
             self._rack_efectos.configurar(datos)
 
+    def disparar_loop_roll(self, barras: int, repeticiones: int = 2) -> None:
+        if barras not in (1, 2, 4, 8) or not 1 <= repeticiones <= 8:
+            raise ValueError("El loop-roll requiere entre 1 y 8 barras y entre 1 y 8 repeticiones.")
+        with self._lock:
+            activo = self._decks[self._active_deck]
+            if activo is None:
+                raise RuntimeError("No hay una pista activa para iniciar el loop-roll.")
+            controles = self._rack_efectos.obtener_controles()
+            bpm = max(40.0, min(240.0, float(controles.get("bpm", 120.0))))
+            fotogramas_compas = int(round(SAMPLE_RATE * 240.0 / bpm))
+            largo_loop = fotogramas_compas * barras
+            fin = min(len(activo.samples), ((activo.position // fotogramas_compas) + 1) * fotogramas_compas)
+            inicio = max(0, fin - largo_loop)
+            if fin - inicio < SAMPLE_RATE // 2 or activo.position >= fin:
+                raise ValueError("La posición actual no permite crear un loop-roll de esa duración.")
+            self._limpiar_loop(activo)
+            activo.inicio_loop_frame = inicio
+            activo.fin_loop_frame = fin
+            activo.repeticiones_loop = repeticiones
+            activo.loop_automatico = False
+
+    def disparar_pad(self, nombre: str) -> None:
+        if nombre not in self._pads:
+            raise ValueError("Pad de sonido desconocido.")
+        with self._lock_pads:
+            self._pad_actual = self._pads[nombre]
+            self._pad_posicion = 0
+
     def buscar_posicion(self, posicion_segundos: float) -> float:
         with self._lock:
             activo = self._decks[self._active_deck]
@@ -327,6 +381,7 @@ class AdaptadorMotorAudio(IAudioEnginePort):
             activo.position = min(len(activo.samples), int(posicion * SAMPLE_RATE))
             activo.jump_done = True
             activo.eq.reset()
+            self._limpiar_loop(activo)
             self._fundido_busqueda_frames = int(0.02 * SAMPLE_RATE)
             return activo.position_seconds
 
@@ -345,6 +400,8 @@ class AdaptadorMotorAudio(IAudioEnginePort):
     def obtener_estado_reproduccion(self) -> dict[str, object]:
         with self._lock:
             active = self._decks[self._active_deck]
+            with self._lock_pads:
+                pad_activo = self._pad_actual is not None
             with self._lock_mesa:
                 controles = dict(self._ganancias_eq)
                 controles["crossfader"] = self._crossfader_manual
@@ -359,6 +416,9 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                 "master_volume": self._master_volume,
                 "muted": self._muted,
                 "next_preloaded": self._next_deck is not None and self._decks[self._next_deck] is not None,
+                "loop_roll_active": bool(active and active.inicio_loop_frame is not None),
+                "loop_roll_remaining": active.repeticiones_loop if active else 0,
+                "pad_active": pad_activo,
                 "mixer_controls": controles,
             }
 
@@ -521,6 +581,8 @@ class AdaptadorMotorAudio(IAudioEnginePort):
             if prefijo.size:
                 mixed = np.concatenate((prefijo, mixed), axis=0)
 
+            mixed += self._leer_pad(len(mixed))
+
             # Fade-out de cierre de sesión (RF-061)
             if self._fadeout_total_frames > 0:
                 f_idx = np.arange(
@@ -575,10 +637,103 @@ class AdaptadorMotorAudio(IAudioEnginePort):
                 deck.eq.reset()
                 new_seg = self._read_deck_frames(deck, frames)
                 if xfade > 0 and len(new_seg) >= xfade:
-                    ramp = np.linspace(0.0, 1.0, xfade, dtype=np.float32)[:, None]
-                    new_seg[:xfade] = old_seg * (1.0 - ramp) + new_seg[:xfade] * ramp
+                    fase = np.linspace(0.0, 1.0, xfade, dtype=np.float32)[:, None]
+                    fundido_salida = np.cos(fase * (math.pi * 0.5))
+                    fundido_entrada = np.sin(fase * (math.pi * 0.5))
+                    new_seg[:xfade] = old_seg * fundido_salida + new_seg[:xfade] * fundido_entrada
                 return new_seg
-        return self._read_deck_frames(deck, frames)
+        return self._leer_frames_con_loop(deck, frames)
+
+    @staticmethod
+    def _limpiar_loop(deck: _DeckBuffer) -> None:
+        deck.inicio_loop_frame = None
+        deck.fin_loop_frame = None
+        deck.repeticiones_loop = 0
+        deck.fundido_loop_pendiente = 0
+        deck.loop_automatico = False
+
+    @staticmethod
+    def _leer_frames_con_loop(deck: _DeckBuffer, frames: int) -> np.ndarray:
+        salida = np.zeros((frames, CHANNELS), dtype=np.float32)
+        cursor = 0
+        fotogramas_fundido = max(1, int(0.01 * SAMPLE_RATE))
+        while cursor < frames:
+            inicio = deck.inicio_loop_frame
+            fin = deck.fin_loop_frame
+            if inicio is None or fin is None:
+                salida[cursor:] = AdaptadorMotorAudio._read_deck_frames(deck, frames - cursor)
+                break
+            if deck.position >= fin:
+                if deck.repeticiones_loop > 0:
+                    deck.position = inicio
+                    deck.repeticiones_loop -= 1
+                    deck.fundido_loop_pendiente = fotogramas_fundido
+                else:
+                    AdaptadorMotorAudio._limpiar_loop(deck)
+                    continue
+            limite = inicio if deck.position < inicio else fin
+            cantidad = min(frames - cursor, limite - deck.position)
+            if cantidad <= 0:
+                AdaptadorMotorAudio._limpiar_loop(deck)
+                continue
+            bloque = AdaptadorMotorAudio._read_deck_frames(deck, cantidad)
+            if deck.fundido_loop_pendiente:
+                cantidad_fundido = min(deck.fundido_loop_pendiente, cantidad)
+                rampa = np.linspace(0.0, 1.0, cantidad_fundido, dtype=np.float32)[:, None]
+                bloque[:cantidad_fundido] *= rampa
+                deck.fundido_loop_pendiente -= cantidad_fundido
+            if deck.position >= fin and deck.repeticiones_loop > 0:
+                cantidad_fundido = min(fotogramas_fundido, cantidad)
+                rampa = np.linspace(1.0, 0.0, cantidad_fundido, dtype=np.float32)[:, None]
+                bloque[-cantidad_fundido:] *= rampa
+            salida[cursor : cursor + cantidad] = bloque
+            cursor += cantidad
+        return salida
+
+    @staticmethod
+    def _crear_pads() -> dict[str, np.ndarray]:
+        duracion_subida = 1.5
+        tiempo_subida = np.arange(int(duracion_subida * SAMPLE_RATE), dtype=np.float32) / SAMPLE_RATE
+        envolvente_subida = np.sin(np.pi * tiempo_subida / duracion_subida) ** 1.4
+        fase_subida = 2.0 * np.pi * (90.0 * tiempo_subida + 180.0 * tiempo_subida**2)
+        subida = (0.25 * envolvente_subida * np.sin(fase_subida)).astype(np.float32)
+
+        tiempo_impacto = np.arange(int(0.8 * SAMPLE_RATE), dtype=np.float32) / SAMPLE_RATE
+        generador = np.random.default_rng(42)
+        ruido = generador.normal(0.0, 0.18, len(tiempo_impacto)).astype(np.float32)
+        envolvente_impacto = np.exp(-7.0 * tiempo_impacto)
+        impacto = (
+            0.55 * np.sin(2.0 * np.pi * 58.0 * tiempo_impacto) * envolvente_impacto
+            + ruido * envolvente_impacto
+        ).astype(np.float32)
+
+        tiempo_cambio = np.arange(int(0.65 * SAMPLE_RATE), dtype=np.float32) / SAMPLE_RATE
+        seno_cambio = np.maximum(0.0, np.sin(np.pi * tiempo_cambio / tiempo_cambio[-1]))
+        envolvente_cambio = seno_cambio**1.2
+        frecuencia_cambio = 700.0 - 480.0 * tiempo_cambio / tiempo_cambio[-1]
+        fase_cambio = 2.0 * np.pi * np.cumsum(frecuencia_cambio) / SAMPLE_RATE
+        cambio = (0.22 * envolvente_cambio * np.sin(fase_cambio)).astype(np.float32)
+
+        return {
+            "subida": np.repeat(subida[:, None], CHANNELS, axis=1),
+            "impacto": np.repeat(impacto[:, None], CHANNELS, axis=1),
+            "transicion": np.repeat(cambio[:, None], CHANNELS, axis=1),
+        }
+
+    def _leer_pad(self, frames: int) -> np.ndarray:
+        salida = np.zeros((frames, CHANNELS), dtype=np.float32)
+        with self._lock_pads:
+            if self._pad_actual is None:
+                return salida
+            final = min(self._pad_posicion + frames, len(self._pad_actual))
+            cantidad = final - self._pad_posicion
+            if cantidad > 0:
+                salida[:cantidad] = self._pad_actual[self._pad_posicion:final] * 0.55
+            self._pad_posicion = final
+            if final >= len(self._pad_actual):
+                self._pad_actual = None
+                self._pad_posicion = 0
+        return salida
 
     @staticmethod
     def _extract_percussive_intro(samples: np.ndarray, start_pos: int, seconds: float = 10.0) -> Optional[np.ndarray]:
@@ -592,7 +747,7 @@ class AdaptadorMotorAudio(IAudioEnginePort):
             # Procesar a 22.05 kHz mono para rapidez (<0.5 s en CPU) y reconstruir estéreo suave
             mono = np.mean(seg, axis=1)
             mono_22k = librosa.resample(mono, orig_sr=SAMPLE_RATE, target_sr=22050)
-            _, perc_22k = librosa.effects.hpss(mono_22k)
+            _, perc_22k = librosa.effects.hpss(mono_22k, margin=(2.0, 4.0))
             perc_44k = librosa.resample(perc_22k, orig_sr=22050, target_sr=SAMPLE_RATE)
             # Ajustar longitud exacta
             if len(perc_44k) < len(seg):
@@ -634,6 +789,9 @@ class AdaptadorMotorAudio(IAudioEnginePort):
         self._next_deck = None
         self._pending_plan = None
         self._echo.reset()
+        with self._lock_pads:
+            self._pad_actual = None
+            self._pad_posicion = 0
         if self._stream is not None:
             try:
                 self._stream.stop()

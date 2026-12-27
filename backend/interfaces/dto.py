@@ -71,6 +71,19 @@ class BuscarPosicionRequest(BaseModel):
     posicion_segundos: float = Field(..., ge=0.0)
 
 
+class LoopRollRequest(BaseModel):
+    barras: Literal[1, 2, 4, 8]
+    repeticiones: int = Field(default=2, ge=1, le=8)
+
+
+class PadRequest(BaseModel):
+    nombre: Literal["subida", "impacto", "transicion"]
+
+
+class SepararStemsRequest(BaseModel):
+    usar_demucs: bool = False
+
+
 class PhaseRequest(BaseModel):
     phase: Optional[FaseFiesta] = None
     locked: bool = True

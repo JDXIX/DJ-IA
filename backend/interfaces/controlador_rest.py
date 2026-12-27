@@ -17,8 +17,11 @@ from .dto import (
     BuscarPosicionRequest,
     ChangeContextRequest,
     ControlesMesaRequest,
+    LoopRollRequest,
+    PadRequest,
     PhaseRequest,
     ReorderQueueRequest,
+    SepararStemsRequest,
     SavePresetRequest,
     StartSessionRequest,
     VolumeRequest,
@@ -140,6 +143,31 @@ def create_rest_router(use_cases: ISessionUseCasePort) -> APIRouter:
     def buscar_posicion(req: BuscarPosicionRequest) -> dict[str, Any]:
         try:
             return use_cases.buscar_posicion(req.posicion_segundos)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @router.post("/player/loop-roll")
+    def disparar_loop_roll(req: LoopRollRequest) -> dict[str, Any]:
+        try:
+            return use_cases.disparar_loop_roll(req.barras, req.repeticiones)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @router.post("/player/pad")
+    def disparar_pad(req: PadRequest) -> dict[str, Any]:
+        try:
+            return use_cases.disparar_pad(req.nombre)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.post("/player/stems")
+    def separar_stems(req: SepararStemsRequest) -> dict[str, Any]:
+        try:
+            return use_cases.separar_stems_actual(req.usar_demucs)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except RuntimeError as exc:
